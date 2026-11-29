@@ -34,7 +34,24 @@ function validSeed(value) {
 
 function imageMime(data) {
   const starts = (signature, offset = 0) => signature.every((byte, i) => data[offset + i] === byte);
-  if (data.length >= 24 && starts([137,80,78,71,13,10,26,10]) && starts([73,72,68,82],12)) return 'image/png';
+  if (data.length >= 45 && starts([137,80,78,71,13,10,26,10]) && starts([73,72,68,82],12)) {
+    const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
+    if (view.getUint32(8) === 13 && view.getUint32(16) > 0 && view.getUint32(20) > 0) {
+      let offset = 8;
+      let hasImageData = false;
+      while (offset + 12 <= data.length) {
+        const length = view.getUint32(offset);
+        const end = offset + 12 + length;
+        if (end > data.length) break;
+        if (starts([73,68,65,84], offset + 4) && length > 0) hasImageData = true;
+        if (starts([73,69,78,68], offset + 4)) {
+          if (length === 0 && end === data.length && hasImageData) return 'image/png';
+          break;
+        }
+        offset = end;
+      }
+    }
+  }
   if (data.length >= 4 && starts([255,216,255]) && starts([255,217],data.length-2)) return 'image/jpeg';
   if (data.length >= 16 && starts([82,73,70,70]) && starts([87,69,66,80],8)) return 'image/webp';
   throw new Error('Unrecognized image output format');
