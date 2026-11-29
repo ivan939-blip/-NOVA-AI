@@ -45,3 +45,17 @@ for (const invalid of ['aGVsbG8=', 'data:image/jpeg;base64,iVBORw0KGgoAAAANSUhEU
     assert.equal('image' in payload, false);
   });
 }
+
+test('Image Studio rejects PNG output truncated before IEND', async () => {
+  const valid = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aWZkAAAAASUVORK5CYII=', 'base64');
+  for (const bytes of [valid.subarray(0, 24), valid.subarray(0, -12), valid.subarray(0, -1)]) {
+    for (const image of [bytes.toString('base64'), bytes]) {
+      const response = await onRequestPost({
+        request: requestFor(),
+        env: { AI: { run: async () => ({ image }) } }
+      });
+      assert.equal(response.status, 502);
+      assert.equal('image' in await response.json(), false);
+    }
+  }
+});
