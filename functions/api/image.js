@@ -53,7 +53,23 @@ function imageMime(data) {
     }
   }
   if (data.length >= 4 && starts([255,216,255]) && starts([255,217],data.length-2)) return 'image/jpeg';
-  if (data.length >= 16 && starts([82,73,70,70]) && starts([87,69,66,80],8)) return 'image/webp';
+  if (data.length >= 20 && starts([82,73,70,70]) && starts([87,69,66,80],8)) {
+    const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
+    if (view.getUint32(4, true) + 8 === data.length) {
+      let offset = 12;
+      let hasImageData = false;
+      while (offset + 8 <= data.length) {
+        const length = view.getUint32(offset + 4, true);
+        const end = offset + 8 + length + (length % 2);
+        if (end > data.length) break;
+        if ((starts([86,80,56,32], offset) && length >= 10) ||
+            (starts([86,80,56,76], offset) && length >= 5 && data[offset + 8] === 47) ||
+            (starts([65,78,77,70], offset) && length >= 24)) hasImageData = true;
+        offset = end;
+      }
+      if (offset === data.length && hasImageData) return 'image/webp';
+    }
+  }
   throw new Error('Unrecognized image output format');
 }
 function imageDataUrl(result) {
