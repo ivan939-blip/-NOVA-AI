@@ -59,3 +59,29 @@ test('Image Studio rejects PNG output truncated before IEND', async () => {
     }
   }
 });
+
+test('Image Studio validates WebP container length and image chunks', async () => {
+  const valid = Buffer.from('UklGRiIAAABXRUJQVlA4IBYAAAAwAQCdASoBAAEAAUAmJaQAA3AA/v89WAAAAA==', 'base64');
+  // Use the RIFF-declared length, excluding any trailing fixture padding.
+  const webp = valid.subarray(0, valid.readUInt32LE(4) + 8);
+  const headerOnly = Buffer.from('524946460400000057454250', 'hex');
+  const truncated = webp.subarray(0, -1);
+  const wrongSize = Buffer.from(webp);
+  wrongSize.writeUInt32LE(4, 4);
+  for (const bytes of [headerOnly, truncated, wrongSize]) {
+    for (const image of [bytes, bytes.toString('base64')]) {
+      const response = await onRequestPost({
+        request: requestFor(),
+        env: { AI: { run: async () => ({ image }) } }
+      });
+      assert.equal(response.status, 502);
+      assert.equal('image' in await response.json(), false);
+    }
+  }
+  const response = await onRequestPost({
+    request: requestFor(),
+    env: { AI: { run: async () => ({ image: webp }) } }
+  });
+  assert.equal(response.status, 200);
+  assert.equal((await response.json()).image, 'data:image/webp;base64,' + webp.toString('base64'));
+});
