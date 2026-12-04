@@ -32,10 +32,56 @@ function validSeed(value) {
   return Number.isInteger(seed) && seed >= 1 && seed <= MAX_SEED ? seed : Math.floor(Math.random() * MAX_SEED) + 1;
 }
 
+function imageMime(data) {
+  const starts = (signature, offset = 0) => signature.every((byte, i) => data[offset + i] === byte);
+  if (data.length >= 45 && starts([137,80,78,71,13,10,26,10]) && starts([73,72,68,82],12)) {
+    const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
+    if (view.getUint32(8) === 13 && view.getUint32(16) > 0 && view.getUint32(20) > 0) {
+      let offset = 8;
+      let hasImageData = false;
+      while (offset + 12 <= data.length) {
+        const length = view.getUint32(offset);
+        const end = offset + 12 + length;
+        if (end > data.length) break;
+        if (starts([73,68,65,84], offset + 4) && length > 0) hasImageData = true;
+        if (starts([73,69,78,68], offset + 4)) {
+          if (length === 0 && end === data.length && hasImageData) return 'image/png';
+          break;
+        }
+        offset = end;
+      }
+    }
+  }
+  if (data.length >= 4 && starts([255,216,255]) && starts([255,217],data.length-2)) return 'image/jpeg';
+  if (data.length >= 20 && starts([82,73,70,70]) && starts([87,69,66,80],8)) {
+    const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
+    if (view.getUint32(4, true) + 8 === data.length) {
+      let offset = 12;
+      let hasImageData = false;
+      while (offset + 8 <= data.length) {
+        const length = view.getUint32(offset + 4, true);
+        const end = offset + 8 + length + (length % 2);
+        if (end > data.length) break;
+        if ((starts([86,80,56,32], offset) && length >= 10) ||
+            (starts([86,80,56,76], offset) && length >= 5 && data[offset + 8] === 47) ||
+            (starts([65,78,77,70], offset) && length >= 24)) hasImageData = true;
+        offset = end;
+      }
+      if (offset === data.length && hasImageData) return 'image/webp';
+    }
+  }
+  throw new Error('Unrecognized image output format');
+}
 function imageDataUrl(result) {
   const encodedImage = typeof result?.image === 'string' ? result.image : typeof result === 'string' ? result : null;
-  if (encodedImage) return encodedImage.startsWith('data:image/') ? encodedImage : 'data:image/jpeg;base64,' + encodedImage;
-  return null;
+  if (encodedImage === null) return null;
+  const dataUrl = /^data:(image\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/]+={0,2})$/i.exec(encodedImage);
+  const base64 = dataUrl ? dataUrl[2] : encodedImage;
+  if (!/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(base64) || !base64) throw new Error('Malformed image output encoding');
+  const data = Uint8Array.from(atob(base64), c => c.charCodeAt(0));
+  const mime = imageMime(data);
+  if (dataUrl && dataUrl[1].toLowerCase() !== mime) throw new Error('Mismatched image output format');
+  return 'data:' + mime + ';base64,' + base64;
 }
 async function outputDataUrl(result) {
   const direct = imageDataUrl(result); if (direct) return direct;
@@ -45,7 +91,7 @@ async function outputDataUrl(result) {
   const data = bytes instanceof ArrayBuffer ? new Uint8Array(bytes) : new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   if (!data.length) throw new Error('Empty image output');
   let binary = ''; for (let i = 0; i < data.length; i += 0x8000) binary += String.fromCharCode(...data.subarray(i, i + 0x8000));
-  return 'data:image/png;base64,' + btoa(binary);
+  return 'data:' + imageMime(data) + ';base64,' + btoa(binary);
 }
 function decodeReference(value) {
   const match = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/.exec(value || '');
