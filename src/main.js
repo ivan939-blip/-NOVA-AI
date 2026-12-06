@@ -469,12 +469,12 @@ async function askNOVA(text, options={}) {
       return;
     }
     const history=messages.slice(voiceConversationMode?-5:-20)
-      .filter((m,i,items)=>!(i===0&&m.role==='nova')&&!(i===items.length-1&&m.role==='user'&&m.text===text))
+      .filter((m,i,items)=>!m.failed&&!(m.role==='nova'&&(m.text.startsWith('ДІАГНОСТИКА:')||m.text==='Модель не надіслала текстової відповіді. Спробуй ще раз.'))&&!(i===0&&m.role==='nova')&&!(i===items.length-1&&m.role==='user'&&m.text===text))
       .map(m=>({role:m.role==='nova'?'assistant':'user',content:String(m.text).slice(0,voiceConversationMode?500:2000)}));
     const result=await fetch(`${import.meta.env.BASE_URL}api/chat`,{
       method:'POST',
       headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({messages:[...history,{role:'user',content:text}],attachment:options.attachment||undefined,research:options.research===true,voiceMode:voiceConversationMode,personalMemory,relatedHistory:recallEnabled?recallHistory(conversations,activeConversationId,[...messages.slice(-3).filter(m=>m.role==='user').map(m=>m.text),text].join(' ')):[],persona:activeCharacter,adultTone:Boolean(adult&&adultTone),styleMemory:adult&&adultTone&&adultLearning?adultVocabulary:undefined}),
+      body:JSON.stringify({messages:[...history,{role:'user',content:text}],attachment:options.attachment||undefined,research:options.research===true,stream:false,voiceMode:voiceConversationMode,personalMemory,relatedHistory:recallEnabled?recallHistory(conversations,activeConversationId,[...messages.slice(-3).filter(m=>m.role==='user').map(m=>m.text),text].join(' ')):[],persona:activeCharacter,adultTone:Boolean(adult&&adultTone),styleMemory:adult&&adultTone&&adultLearning?adultVocabulary:undefined}),
       signal:controller.signal
     });
 
@@ -542,11 +542,11 @@ async function askNOVA(text, options={}) {
         pendingRead=reader.read();
       }
       if(streamDone){buffer+=decoder.decode();if(buffer.trim())parseEvent(buffer);}
-      if(!reply.text.trim()) reply.text='Модель не надіслала текстової відповіді. Спробуй ще раз.';
+      if(!reply.text.trim()) throw new Error('Модель повернула порожню відповідь.');
       if(!streamDone){reader.cancel().catch(()=>{});}
     } else {
       const data=await result.json();
-      if(!data.answer) throw new Error(data.error || 'Сервер не повернув текст відповіді.');
+      if(typeof data.answer!=='string'||!data.answer.trim()) throw new Error(data.error || 'Сервер не повернув текст відповіді.');
       messages.push({role:'nova',text:data.answer,sources:validResearchSources(data.sources)});
     }
   } catch(error) {
@@ -555,8 +555,8 @@ async function askNOVA(text, options={}) {
       : error?.message?.includes('Failed to fetch')
         ? 'Не вдалося з’єднатися з /api/chat. Перевір інтернет і адресу розгортання.'
         : `Помилка AI: ${error?.message || 'невідома помилка'}`;
-    if(reply) reply.text=reply.text ? `${reply.text}\n\nДІАГНОСТИКА: ${detail}` : `ДІАГНОСТИКА: ${detail}`;
-    else messages.push({role:'nova',text:`ДІАГНОСТИКА: FRONTEND_REQUEST_FAILED. ${detail}`});
+    if(reply) {reply.failed=true;reply.text=reply.text ? `${reply.text}\n\nДІАГНОСТИКА: ${detail}` : `ДІАГНОСТИКА: ${detail}`;}
+    else messages.push({role:'nova',failed:true,text:`ДІАГНОСТИКА: FRONTEND_REQUEST_FAILED. ${detail}`});
   } finally {
     clearTimeout(timeout);
     chatBusy=false;
