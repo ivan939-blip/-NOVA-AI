@@ -620,7 +620,7 @@ async function askNOVA(text, options={}) {
     const newestReply=messages.slice().reverse().find(message=>message.role==='nova');
     render();
     const voiceSessionActive=requestVoiceSession!==null&&voiceConversationMode&&requestVoiceSession===voiceSessionId;
-    const shouldSpeak=requestVoiceSession===null?(voiceAutoSpeak||(messageIdentity(newestReply).name==='VEX'&&store.get('nova-vex-local-voice',false)===true)):voiceSessionActive;
+    const shouldSpeak=requestVoiceSession===null?voiceAutoSpeak:voiceSessionActive;
     if(shouldSpeak&&newestReply?.text&&newestReply.text!==welcomeMessage.text&&!newestReply.text.startsWith('ДІАГНОСТИКА:')){
       const started=speakNOVA(newestReply.text,messageIdentity(newestReply).name);
       if(!started&&voiceSessionActive&&messageIdentity(newestReply).name!=='VEX')setVoiceNotice('NOVA отримала текст, але не змогла озвучити його. Перевір голос Android.');
@@ -978,7 +978,7 @@ function bindUkrainianVoice(){
  if(!select||!info||!test)return;
  const speaker=characterIdentity(activeCharacter).name,key=characterVoiceKey(speaker);
  const local=$('#nova-vex-local-voice');
- if(local){local.checked=store.get('nova-vex-local-voice',false)===true;local.disabled=!localVexSupported();local.onchange=()=>{if(!store.set('nova-vex-local-voice',local.checked)){local.checked=!local.checked;return;}if(!local.checked)stopLocalVex();else void unlockLocalVex();fill();};}
+ if(local){local.checked=store.get('nova-vex-local-voice',false)===true;local.disabled=!localVexSupported();local.onchange=()=>{if(!store.set('nova-vex-local-voice',local.checked)){local.checked=!local.checked;return;}if(!local.checked)stopLocalVex();else{voiceAutoSpeak=true;store.set('nova-voice-autospeak',true);const auto=$('#voice-autospeak');if(auto)auto.checked=true;void unlockLocalVex();}fill();};}
  const fill=()=>{
   if(!select.isConnected)return;
   const voices=availableCharacterVoices();
