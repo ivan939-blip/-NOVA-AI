@@ -372,3 +372,5 @@
 
 .nova-voice-feedback:empty{display:none}
 .nova-voice-feedback{font-size:12px;line-height:1.4;color:#e9c8ff;margin:4px 0;padding:7px 9px;border:1px solid #9165b675;border-radius:9px;background:#241830}
+
+.nova-voice-selection{display:grid;gap:8px;min-width:0}.nova-voice-selection>label{display:flex;align-items:center;flex-wrap:wrap;gap:8px;min-width:0}.nova-voice-selection select{max-width:100%;min-width:0;color:#f4e9ff;background:#24182f;border:1px solid #9165b6;border-radius:8px;padding:8px}.nova-voice-selection .nova-voice-install{display:block;text-align:center;white-space:normal;overflow-wrap:anywhere;width:100%;box-sizing:border-box}.nova-voice-selection small{display:block;line-height:1.4;overflow-wrap:anywhere}#nova-vex-stop[hidden],#nova-vex-replay[hidden]{display:none!important}
