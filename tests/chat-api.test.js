@@ -79,12 +79,14 @@ test('complete creative requests fall back when the first model returns only rea
       assert.equal(opts.stream,false);
       assert.equal(opts.max_tokens,4096);
       if(models.length===1)return {choices:[{message:{reasoning_content:'Thinking...',content:''}}]};
-      return {choices:[{message:{content:'Куплет і музичний промпт'}}]};
+      return {choices:[{message:{content:JSON.stringify({title:'Нова пісня',lyrics:'[Verse]\nПерший рядок\nДругий рядок\n[Chorus]\nТретій рядок',style:'Melodic indie folk, warm vocals, acoustic guitar'})}}]};
     }}}
   });
   assert.equal(res.status,200);
   assert.equal(models.length,2);
-  assert.deepEqual(await res.json(),{answer:'Куплет і музичний промпт'});
+  const data=await res.json();
+  assert.match(data.answer,/Промпт для Suno/);
+  assert.match(data.answer,/Перший рядок/);
 });
 test('blank response field does not hide a valid alternative answer',async()=>{
   const res=await onRequestPost({request:request(JSON.stringify({stream:false,messages:[{role:'user',content:'hello'}]})),env:{AI:{run:async()=>({response:' ',choices:[{message:{content:'Привіт'}}]})}}});
@@ -113,8 +115,19 @@ test('assistant is task-first, does not impose gothic themes, and separates Suno
       assert.match(prompt,/окремий блок коду з музичним промптом англійською/);
       assert.match(prompt,/не демонструй роздратування/);
       assert.equal(opts.messages.at(-1).content,'Напиши веселу пісню для Suno');
-      return {response:'Готовий текст'};
+      return {response:JSON.stringify({title:'Нова пісня',lyrics:'[Verse]\nПерший рядок\nДругий рядок\n[Chorus]\nТретій рядок',style:'Melodic indie folk, warm vocals, acoustic guitar'})};
     }}}
   });
   assert.equal(res.status,200);
+});
+
+test('rejects an unstructured song and falls back to a clean package without chatter',async()=>{
+  let calls=0;
+  const res=await onRequestPost({request:request(JSON.stringify({stream:false,messages:[{role:'user',content:'Створи пісню і промпт'},{role:'assistant',content:'Стара пісня'},{role:'user',content:'Ще одну'}]})),env:{AI:{run:async()=>({response:++calls===1?'Довгий вступ без промпту':JSON.stringify({title:'Нова пісня',lyrics:'[Verse]\nПерший рядок\nДругий рядок\n[Chorus]\nТретій рядок',style:'Melodic indie folk, warm vocals, acoustic guitar'})})}}});
+  assert.equal(res.status,200);
+  assert.equal(calls,2);
+  const data=await res.json();
+  assert.match(data.answer,/^### Нова пісня/);
+  assert.doesNotMatch(data.answer,/Довгий вступ/);
+  assert.match(data.answer,/Melodic indie folk/);
 });
