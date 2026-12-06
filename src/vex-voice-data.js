@@ -23,3 +23,10 @@ export function mykytaId(config){
  if(config.phoneme_type!=='text'||config.num_speakers!==3||config.speaker_id_map?.mykyta!==1)throw Error('Несумісна конфігурація голосу Микита.');
  return config.speaker_id_map.mykyta;
 }
+
+export function vexSpeechSpeed(value){
+ return typeof value==='number'&&Number.isFinite(value)?Math.max(.85,Math.min(1.3,value)):1.12;
+}
+export function vexSpeechScales(speed){
+ return [.667,1/vexSpeechSpeed(speed),.8];
+}
