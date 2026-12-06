@@ -3,6 +3,7 @@ import { documentPrompt, researchWikipedia, researchPrompt } from '../../src/ass
 import { songPackageRequested, SONG_PACKAGE_INSTRUCTION, parseSongPackage, formatSongPackage } from '../../src/song-package.js';
 
 import { chooseModels, quickGreeting } from '../../src/assistant-routing.js';
+import { profilePrompt } from '../../src/personal-profile.js';
 
 const SYSTEM_PROMPT = `Ти NOVA, універсальна персональна AI-помічниця. За замовчуванням відповідай природною українською, якщо користувач не обрав іншу мову. Про себе говори в жіночому роді.
 
@@ -79,7 +80,7 @@ export async function onRequestPost({ request, env }) {
   const voicePrompt = voiceMode ? 'Це жива голосова розмова. Відповідай природно українською, зазвичай 1–3 короткими реченнями. Без Markdown, списків, емодзі та довгих вступів. Якщо потрібна докладна відповідь, дай її на прохання користувача.' : '';
   const research = body.research === true ? await researchWikipedia(messages.at(-1).content) : null;
   const songPackage = !voiceMode && !research && !body.attachment && songPackageRequested(messages);
-  const modelMessages = [{ role: 'system', content: [SYSTEM_PROMPT, voicePrompt, personaPrompt, adultTonePrompt, styleMemoryPrompt, memoryPrompt(body.personalMemory), historyPrompt(body.relatedHistory), documentPrompt(body.attachment), researchPrompt(research), songPackage ? SONG_PACKAGE_INSTRUCTION : ''].filter(Boolean).join('\n\n') }, ...messages];
+  const modelMessages = [{ role: 'system', content: [SYSTEM_PROMPT, voicePrompt, personaPrompt, adultTonePrompt, styleMemoryPrompt, memoryPrompt(body.personalMemory), profilePrompt(body.personalProfile), historyPrompt(body.relatedHistory), documentPrompt(body.attachment), researchPrompt(research), songPackage ? SONG_PACKAGE_INSTRUCTION : ''].filter(Boolean).join('\n\n') }, ...messages];
   const wantsStream = !voiceMode && !research && !songPackage && body.stream !== false;
   const models = chooseModels({voiceMode,songPackage,research:!!research,attachment:!!body.attachment,text:messages.at(-1).content,allowReasoning:env.NOVA_REASONING_DISABLED!=='true'});
   let lastError;
