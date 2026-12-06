@@ -113,6 +113,27 @@ try {
     assert.ok((await page.evaluate(()=>JSON.parse(localStorage.getItem('nova-personal-memory')||'[]'))).includes('Я люблю рок'));
     await page.locator('#nova-chat-new').click();
     assert.ok((await page.evaluate(()=>JSON.parse(localStorage.getItem('nova-personal-memory')||'[]'))).includes('Я люблю рок'));
+
+    await page.locator('#nova-chat-toolbox > summary').click();
+    await page.locator('.personal-memory-panel > summary').click();
+    await page.locator('#nova-personal-profile > summary').click();
+    await page.locator('[data-profile-option="humor"]').selectOption('witty');
+    await page.locator('#nova-project-name').fill('NOVA');
+    await page.locator('#nova-project-goal').fill('Персональна помічниця');
+    await page.locator('#nova-project-progress').fill('Перевірити пам’ять');
+    await page.locator('[data-project-save]').click();
+    const profile=await page.evaluate(()=>JSON.parse(localStorage.getItem('nova-personal-profile-v1')));
+    assert.equal(profile.humor,'witty');
+    assert.equal(profile.projects[0].name,'NOVA');
+    assert.equal(profile.activeProject,profile.projects[0].id);
+    await page.locator('#nova-chat-new').click();
+    assert.deepEqual(await page.evaluate(()=>JSON.parse(localStorage.getItem('nova-personal-profile-v1'))),profile);
+    const requestPromise=page.waitForRequest(r=>r.url().endsWith('/api/chat')&&r.method()==='POST');
+    await page.locator('#chat-input').fill('Продовжимо роботу');
+    await page.locator('.nova-chat-send').click();
+    const request=await requestPromise;
+    assert.deepEqual(request.postDataJSON().personalProfile,profile);
+    await page.locator('.nova-chat-send').waitFor({state:'visible'});
     await context.close();
   }
 } finally {
