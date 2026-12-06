@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { normalizeMemory, addMemory, memoryCommand, memoryPrompt, recallHistory, suggestMemory, historyPrompt, memoryQuery, nameSuggestion, knownName, saveConfirmedName } from '../src/personal-memory.js';
+import { normalizeMemory, addMemory, memoryCommand, memoryPrompt, recallHistory, suggestMemory, historyPrompt, memoryQuery, nameSuggestion, knownName, saveConfirmedName, automaticMemory } from '../src/personal-memory.js';
 import { onRequestPost } from '../functions/api/chat.js';
 
 test('memory accepts explicit notes, rejects duplicates and excessive sizes', () => {
@@ -81,5 +81,22 @@ test('assistant knows its own name and recalls a confirmed user name even in a n
     const res=await onRequestPost({request,env:{AI:{run:async()=>{throw Error('Must not use inference for known identity');}}}});
     assert.equal(res.status,200);
     assert.match((await res.json()).answer,pattern);
+  }
+});
+
+test('automatic memory requires opt-in, accepts new facts and replaces conflicting preferences',()=>{
+  const intro=[{role:'nova',text:'Як тебе звати?'},{role:'user',text:'Іван'}];
+  assert.equal(automaticMemory([],intro,false).status,'ignored');
+  const saved=automaticMemory([],intro,true);
+  assert.deepEqual(saved.items,['Мене звати Іван']);
+  const learn=automaticMemory(saved.items,[{role:'user',text:'Я люблю рок'}],true);
+  assert.equal(learn.status,'added');
+  const change=automaticMemory(learn.items,[{role:'user',text:'Я не люблю рок'}],true);
+  assert.deepEqual(change.items,['Мене звати Іван','Я не люблю рок']);
+  assert.equal(automaticMemory(change.items,[{role:'user',text:'Я не люблю рок'}],true).status,'duplicate');
+});
+test('automatic memory ignores likely private details, temporary statements and instructions',()=>{
+  for(const text of ['Мій пароль 123','Я люблю рок сьогодні','Я люблю рок, напиши пісню','Я люблю «рок»','Я працюю над банківським рахунком','Мене звати Іван?','Напиши пісню','Привіт']){
+    assert.equal(automaticMemory([],[{role:'user',text}],true).status,'ignored',text);
   }
 });
