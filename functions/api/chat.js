@@ -1,4 +1,4 @@
-import { memoryPrompt, historyPrompt } from '../../src/personal-memory.js';
+import { memoryPrompt, historyPrompt, knownName } from '../../src/personal-memory.js';
 import { documentPrompt, researchWikipedia, researchPrompt } from '../../src/assistant-tools.js';
 import { songPackageRequested, SONG_PACKAGE_INSTRUCTION, parseSongPackage, formatSongPackage } from '../../src/song-package.js';
 
@@ -63,6 +63,10 @@ export async function onRequestPost({ request, env }) {
   if (body.stream === false && !persona?.name && !body.attachment && body.research !== true) {
     const greeting = quickGreeting(messages);
     if (greeting) return json({answer:greeting});
+    const question = messages.at(-1).content.toLocaleLowerCase('uk-UA').trim().replace(/[?!.]+$/u,'').trim();
+    if (/^(?:як тебе звати|як тебе називати|як твоє ім[’'ʼ]я|хто ти)$/u.test(question)) return json({answer:'Мене звати NOVA. Я твоя персональна AI-помічниця.'});
+    const name=knownName(body.personalMemory);
+    if(name && /^(?:як мене звати|як моє ім[’'ʼ]я|ти пам[’'ʼ]ятаєш моє ім[’'ʼ]я)$/u.test(question)) return json({answer:'Тебе звати '+name+'. Це ім’я ти зберіг у моїй особистій пам’яті.'});
   }
 
   const adultTonePrompt = adultTone ? 'Користувач увімкнув дорослий тон. Можеш уживати ненормативну лексику лише коли це природно для контексту, без приниження, погроз, мови ненависті чи сексуалізації неповнолітніх.' : '';
