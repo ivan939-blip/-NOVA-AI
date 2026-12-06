@@ -1,5 +1,6 @@
 import { memoryPrompt, historyPrompt } from '../../src/personal-memory.js';
 import { documentPrompt, researchWikipedia, researchPrompt } from '../../src/assistant-tools.js';
+import { songPackageRequested, SONG_PACKAGE_INSTRUCTION, parseSongPackage, formatSongPackage } from '../../src/song-package.js';
 
 const SYSTEM_PROMPT = `Ти NOVA, універсальна персональна AI-помічниця. За замовчуванням відповідай природною українською, якщо користувач не обрав іншу мову. Про себе говори в жіночому роді.
 
@@ -63,8 +64,9 @@ export async function onRequestPost({ request, env }) {
     : '';
   const voicePrompt = voiceMode ? 'Це жива голосова розмова. Відповідай природно українською, зазвичай 1–3 короткими реченнями. Без Markdown, списків, емодзі та довгих вступів. Якщо потрібна докладна відповідь, дай її на прохання користувача.' : '';
   const research = body.research === true ? await researchWikipedia(messages.at(-1).content) : null;
-  const modelMessages = [{ role: 'system', content: [SYSTEM_PROMPT, voicePrompt, personaPrompt, adultTonePrompt, styleMemoryPrompt, memoryPrompt(body.personalMemory), historyPrompt(body.relatedHistory), documentPrompt(body.attachment), researchPrompt(research)].filter(Boolean).join('\n\n') }, ...messages];
-  const wantsStream = !voiceMode && !research && body.stream !== false;
+  const songPackage = !voiceMode && !research && !body.attachment && songPackageRequested(messages);
+  const modelMessages = [{ role: 'system', content: [SYSTEM_PROMPT, voicePrompt, personaPrompt, adultTonePrompt, styleMemoryPrompt, memoryPrompt(body.personalMemory), historyPrompt(body.relatedHistory), documentPrompt(body.attachment), researchPrompt(research), songPackage ? SONG_PACKAGE_INSTRUCTION : ''].filter(Boolean).join('\n\n') }, ...messages];
+  const wantsStream = !voiceMode && !research && !songPackage && body.stream !== false;
   const models = voiceMode
     ? ['@cf/meta/llama-3.1-8b-instruct-fast', '@cf/zai-org/glm-4.7-flash']
     : ['@cf/zai-org/glm-4.7-flash', '@cf/meta/llama-3.1-8b-instruct-fast'];
@@ -90,6 +92,12 @@ export async function onRequestPost({ request, env }) {
       const answer = candidates.map(raw => Array.isArray(raw) ? raw.map(part => typeof part === 'string' ? part : part?.type === 'text' && typeof part.text === 'string' ? part.text : '').join('').trim() : typeof raw === 'string' ? raw.trim() : '').find(Boolean) || '';
       const finish = result?.choices?.[0]?.finish_reason ?? result?.result?.choices?.[0]?.finish_reason ?? result?.finish_reason ?? result?.result?.finish_reason;
       const truncated = ['length','max_tokens','max_output_tokens'].includes(finish);
+      if (songPackage && answer) {
+        const parsed = !truncated && parseSongPackage(answer);
+        if (parsed) return json({answer:formatSongPackage(parsed)});
+        failures.push({model,reason:truncated?'TRUNCATED_SONG':'INVALID_SONG_FORMAT'});
+        continue;
+      }
       if (answer) return json({ answer, ...(truncated ? {truncated:true} : {}), ...(research ? { researchStatus: research.status, sources: research.sources.map(({title,url})=>({title,url})) } : {}) });
       lastError = new Error('AI_EMPTY_RESPONSE');
       failures.push({ model, reason: 'EMPTY_RESPONSE' });
@@ -101,7 +109,7 @@ export async function onRequestPost({ request, env }) {
     }
   }
   return json({
-    error: 'Не вдалося отримати відповідь від основної або резервної AI-моделі. Можливо, сервіс тимчасово недоступний або вичерпано ліміт.',
+    error: songPackage ? 'Не вдалося отримати повний текст пісні та музичний промпт від доступних моделей. Спробуй повторити завдання.' : 'Не вдалося отримати відповідь від основної або резервної AI-моделі. Можливо, сервіс тимчасово недоступний або вичерпано ліміт.',
     code: 'AI_RUN_FAILED',
     failures
   }, 502);
