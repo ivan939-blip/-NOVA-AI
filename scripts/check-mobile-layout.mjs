@@ -101,6 +101,18 @@ try {
     assert.ok((await page.evaluate(()=>JSON.parse(localStorage.getItem('nova-personal-memory')||'[]'))).includes('Мене звати Іван'),'Confirmed name must persist');
     await page.locator('#nova-chat-new').click();
     assert.ok((await page.evaluate(()=>JSON.parse(localStorage.getItem('nova-personal-memory')||'[]'))).includes('Мене звати Іван'),'Name survives new chat');
+
+    await page.locator('#nova-chat-toolbox > summary').click();
+    await page.locator('.personal-memory-panel > summary').click();
+    await page.locator('#memory-auto').check();
+    assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('nova-auto-memory'))),true);
+    await page.locator('#nova-chat-toolbox > summary').click();
+    await page.locator('#chat-input').fill('Я люблю рок');
+    await page.locator('.nova-chat-send').click();
+    await page.locator('.message.nova').filter({hasText:'Збережено в особистій пам’яті'}).waitFor();
+    assert.ok((await page.evaluate(()=>JSON.parse(localStorage.getItem('nova-personal-memory')||'[]'))).includes('Я люблю рок'));
+    await page.locator('#nova-chat-new').click();
+    assert.ok((await page.evaluate(()=>JSON.parse(localStorage.getItem('nova-personal-memory')||'[]'))).includes('Я люблю рок'));
     await context.close();
   }
 } finally {
