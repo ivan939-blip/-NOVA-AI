@@ -134,6 +134,26 @@ try {
     const request=await requestPromise;
     assert.deepEqual(request.postDataJSON().personalProfile,profile);
     await page.locator('.nova-chat-send').waitFor({state:'visible'});
+
+    await page.locator('.nova-chat-send').waitFor({state:'visible'});
+    await page.waitForFunction(()=>!document.querySelector('.nova-chat-send')?.disabled);
+    await page.locator('.app-shell > nav').getByRole('button',{name:'Головна',exact:true}).click();
+    await page.locator('.nova-assistant-tile[data-go="characters"]').click();
+    await page.locator('[data-character="LUNA"]').click();
+    assert.equal(await page.locator('.nova-chat-title h2').textContent(),'LUNA');
+    assert.equal(await page.locator('.message.nova .nova-message-author').last().textContent(),'LUNA');
+    assert.ok(await page.locator('.nova-character-avatar').count()>=2);
+    const lunaRequest=page.waitForRequest(r=>r.url().endsWith('/api/chat')&&r.method()==='POST');
+    await page.locator('#chat-input').fill('Розкажи щось цікаве');
+    await page.locator('.nova-chat-send').click();
+    const lunaPayload=(await lunaRequest).postDataJSON();
+    assert.equal(lunaPayload.persona.name,'LUNA');
+    assert.ok(lunaPayload.personalMemory.includes('Мене звати Іван'));
+    await page.waitForFunction(()=>!document.querySelector('.nova-chat-send')?.disabled);
+    assert.equal(await page.locator('.message.nova .nova-message-author').last().textContent(),'LUNA');
+    await page.locator('#clear-persona').click();
+    assert.equal(await page.locator('.nova-chat-title h2').textContent(),'NOVA AI');
+    assert.equal(await page.locator('.message.nova .nova-message-author').last().textContent(),'LUNA','Old messages retain speaker after switching');
     await context.close();
   }
 } finally {
