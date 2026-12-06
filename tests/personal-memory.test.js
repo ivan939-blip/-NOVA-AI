@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { normalizeMemory, addMemory, memoryCommand, memoryPrompt, recallHistory, suggestMemory, historyPrompt } from '../src/personal-memory.js';
+import { normalizeMemory, addMemory, memoryCommand, memoryPrompt, recallHistory, suggestMemory, historyPrompt, memoryQuery } from '../src/personal-memory.js';
 import { onRequestPost } from '../functions/api/chat.js';
 
 test('memory accepts explicit notes, rejects duplicates and excessive sizes', () => {
@@ -51,4 +51,13 @@ test('API passes old history as context rather than new instructions', async () 
   assert.match(observed.messages[0].content,/NOVA використовує Cloudflare/);
   assert.doesNotMatch(observed.messages[0].content,/12345/);
   assert.equal(observed.messages.at(-1).content,'Продовжимо NOVA');
+});
+
+test('natural explicit memory commands and credential exclusion',()=>{
+  assert.deepEqual(memoryCommand('Запам’ятай, люблю рок'),{type:'add',value:'люблю рок'});
+  assert.deepEqual(memoryCommand('Запам’ятай що люблю рок'),{type:'add',value:'люблю рок'});
+  assert.equal(addMemory([],'мій пароль 123').status,'private');
+  assert.equal(memoryPrompt(['мій пароль 123']),'');
+  assert.equal(memoryQuery('Привіт',[{role:'user',text:'Створи пісню'}]),'Привіт');
+  assert.match(memoryQuery('Продовжуй',[{role:'user',text:'Проєкт NOVA'}]),/Проєкт NOVA/);
 });
