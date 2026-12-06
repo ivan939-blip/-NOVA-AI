@@ -1,7 +1,7 @@
 import { renderAnswerMarkdown } from './answer-markdown.js';
 import './style.css';
 import { installChatTheme } from './chat-theme.js';
-import { normalizeMemory, addMemory, memoryCommand, recallHistory, suggestMemory } from './personal-memory.js';
+import { normalizeMemory, addMemory, memoryCommand, recallHistory, suggestMemory, memoryQuery } from './personal-memory.js';
 import { supabase, isCloudReady } from './supabase.js';
 
 const $ = (s) => document.querySelector(s);
@@ -19,6 +19,7 @@ function writePersonalMemory(items) {
 }
 function rememberFact(value) {
   const result = addMemory(personalMemory, value);
+  if (result.status === 'private') return 'Не зберігаю паролі, ключі чи інші ймовірні секрети в особистій пам’яті.';
   if (result.status === 'duplicate') return 'Ця нотатка вже є в моїй пам’яті.';
   if (result.status === 'full') return 'Пам’ять заповнена. Видали непотрібні нотатки.';
   if (result.status !== 'added') return 'Напиши непорожню нотатку до 240 символів.';
@@ -99,7 +100,7 @@ function installPersonalMemory() {
   refresh();
 }
 let active = 'home';
-const welcomeMessage = {role:'nova', text:'Я NOVA. Опиши ідею — я допоможу перетворити її на щось незабутнє.'};
+const welcomeMessage = {role:'nova', text:'Привіт! Я NOVA. Допоможу з твоїми запитаннями, ідеями та завданнями.'};
 const legacyMessages = store.get('nova-messages', [welcomeMessage]);
 let conversations = store.get('nova-conversations', []);
 if (!Array.isArray(conversations) || !conversations.length) conversations = [{id:'nova-first', title:'Нова розмова', messages:legacyMessages, updatedAt:Date.now()}];
@@ -476,7 +477,7 @@ async function askNOVA(text, options={}) {
     const result=await fetch(`${import.meta.env.BASE_URL}api/chat`,{
       method:'POST',
       headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({messages:[...history,{role:'user',content:text}],attachment:options.attachment||undefined,research:options.research===true,stream:false,voiceMode:voiceConversationMode,personalMemory,relatedHistory:recallEnabled?recallHistory(conversations,activeConversationId,[...messages.slice(-3).filter(m=>m.role==='user').map(m=>m.text),text].join(' ')):[],persona:activeCharacter,adultTone:Boolean(adult&&adultTone),styleMemory:adult&&adultTone&&adultLearning?adultVocabulary:undefined}),
+      body:JSON.stringify({messages:[...history,{role:'user',content:text}],attachment:options.attachment||undefined,research:options.research===true,stream:false,voiceMode:voiceConversationMode,personalMemory,relatedHistory:recallEnabled?recallHistory(conversations,activeConversationId,memoryQuery(text,messages)):[],persona:activeCharacter,adultTone:Boolean(adult&&adultTone),styleMemory:adult&&adultTone&&adultLearning?adultVocabulary:undefined}),
       signal:controller.signal
     });
 
