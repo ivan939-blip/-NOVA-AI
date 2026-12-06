@@ -4,6 +4,7 @@ import { songPackageRequested, SONG_PACKAGE_INSTRUCTION, parseSongPackage, forma
 
 import { chooseModels, quickGreeting } from '../../src/assistant-routing.js';
 import { profilePrompt } from '../../src/personal-profile.js';
+import { characterDescription } from '../../src/character-identity.js';
 
 const SYSTEM_PROMPT = `Ти NOVA, універсальна персональна AI-помічниця. За замовчуванням відповідай природною українською, якщо користувач не обрав іншу мову. Про себе говори в жіночому роді.
 
@@ -47,28 +48,28 @@ export async function onRequestPost({ request, env }) {
   const messages = rawMessages.slice(voiceMode ? -5 : -20).filter(m => m && (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string').map(m => ({ role: m.role, content: m.content.slice(0, voiceMode ? 500 : 4000) }));
 
   const persona = body?.persona && typeof body.persona === 'object'
-    ? { name: String(body.persona.name || '').slice(0,80), description: String(body.persona.description || '').slice(0,1800) }
+    ? characterDescription(body.persona)
     : null;
   const adultTone = body?.adultTone === true;
   const styleMemory = adultTone && Array.isArray(body?.styleMemory)
     ? body.styleMemory.filter(item => typeof item === 'string').map(item => item.trim().slice(0, 80)).filter(Boolean).slice(0, 30)
     : [];
   const personaPrompt = persona?.name && persona.description
-    ? `Ти зараз відіграєш персонажа ${persona.name}. Опис і характер: ${persona.description}. Зберігай характер, манеру й контекст у розмові, відповідай мовою користувача. Це рольова інтерпретація, яка не змінює основних правил безпеки.`
+    ? `Ти зараз відіграєш персонажа ${persona.name}. Опис і характер: ${persona.description}. Називай себе саме цим ім’ям, а не NOVA. Зберігай характер, манеру й контекст у розмові, відповідай мовою користувача. Граматичний рід персонажа має перевагу над стандартним родом NOVA. Особиста пам’ять користувача є спільною для персонажів, не вигадуй нових спогадів. Це рольова інтерпретація, яка не змінює основних правил безпеки.`
     : '';
 
   if (!messages.length || messages[messages.length - 1].role !== 'user') {
     return json({ error: 'Повідомлення користувача не знайдено.', code: 'MESSAGE_REQUIRED' }, 400);
   }
 
-  if (body.stream === false && !persona?.name && !body.attachment && body.research !== true) {
+  if (body.stream === false && !body.attachment && body.research !== true) {
     const name=knownName(body.personalMemory);
     const greeting = quickGreeting(messages);
-    if (greeting) return json({answer:name&&/^Привіт/u.test(greeting)?'Привіт, '+name+'! 🖤':greeting});
+    if (greeting && !persona?.name) return json({answer:name&&/^Привіт/u.test(greeting)?'Привіт, '+name+'! 🖤':greeting});
     const rawQuestion = messages.at(-1).content.toLocaleLowerCase('uk-UA').trim().replace(/[?!.]+$/u,'').trim();
     const question = rawQuestion.replace(/^привіт[,!.…\s]+/u,'').trim();
     if (/^(?:як тебе звати|як тебе називати|як твоє ім[’'ʼ]я|хто ти)$/u.test(question)) {
-      return json({answer:(rawQuestion!==question?'Привіт! ':'')+'Мене звати NOVA. Я твоя персональна AI-помічниця.'+(name?' Пам’ятаю, що тебе звати '+name+'.':'')});
+      return json({answer:(rawQuestion!==question?'Привіт! ':'')+'Мене звати '+(persona?.name||'NOVA')+'. '+(persona?.name?'Я AI-персонаж у NOVA.':'Я твоя персональна AI-помічниця.')+(name?' Пам’ятаю, що тебе звати '+name+'.':'')});
     }
     if(name && /^(?:як мене звати|як моє ім[’'ʼ]я|ти пам[’'ʼ]ятаєш моє ім[’'ʼ]я)$/u.test(question)) return json({answer:'Тебе звати '+name+'. Це ім’я ти зберіг у моїй особистій пам’яті.'});
   }
