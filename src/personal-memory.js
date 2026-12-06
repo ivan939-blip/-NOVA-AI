@@ -76,3 +76,33 @@ export function memoryQuery(text, messages){
   const previous=Array.isArray(messages)?messages.filter(m=>m?.role==='user'&&typeof m.text==='string'&&m.text.trim()!==current&&!secretLike(m.text)).slice(-4):[];
   return [...previous.map(m=>m.text),current].join(' ');
 }
+
+// Name recognition is deliberately narrow. A proposal is never a saved fact.
+const NAME=/^\p{Lu}[\p{L}'’ʼ-]{1,39}(?: \p{Lu}[\p{L}'’ʼ-]{1,39})?$/u;
+const nameText=value=>String(value??'').trim().replace(/[.!]+$/u,'').trim();
+const rejectedName=/^(?:Так|Ні|Добре|Окей|Привіт|Дякую|Не знаю|Неважливо|Звісно|Нормально|Чудово)$/iu;
+export function nameFromNote(value){
+  const name=nameText(String(value??'').match(/^(?:мене звати|моє ім[’'ʼ]я\s*[:—-]?|називай мене)\s+(.+)$/iu)?.[1]);
+  return NAME.test(name)&&!rejectedName.test(name)&&!secretLike(name)?name:null;
+}
+export function knownName(notes){
+  for(const note of normalizeMemory(notes).reverse()){const name=nameFromNote(note);if(name)return name;}
+  return null;
+}
+export function nameSuggestion(messages){
+  if(!Array.isArray(messages)||messages.at(-1)?.role!=='user')return null;
+  const current=messages.at(-1).text;
+  const explicit=nameFromNote(current);
+  if(explicit)return explicit;
+  const previous=messages.at(-2);
+  if(previous?.role!=='nova'||!/(?:як (?:тебе звати|твоє ім[’'ʼ]я)|як (?:до тебе звертатися|мені до тебе звертатися))\s*\?/iu.test(previous.text??''))return null;
+  const name=nameText(current);
+  return NAME.test(name)&&!rejectedName.test(name)&&!secretLike(name)?name:null;
+}
+export function saveConfirmedName(notes,name){
+  const candidate=nameFromNote('Мене звати '+name);
+  if(!candidate)return {items:normalizeMemory(notes),status:'invalid'};
+  const items=normalizeMemory(notes);
+  if(knownName(items)===candidate&&items.filter(n=>nameFromNote(n)).length===1)return {items,status:'duplicate'};
+  return addMemory(items.filter(n=>!nameFromNote(n)),'Мене звати '+candidate);
+}
