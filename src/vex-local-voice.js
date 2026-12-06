@@ -28,7 +28,7 @@ export async function replayLocalVex(){
   source.start();pending=null;job.status('VEX говорить голосом Микита…');return true;
  }catch(e){job.error(e.message);return false;}
 }
-export function playLocalVex(text,{status,end,error}){
+export function playLocalVex(text,{status,end,error,speed}){
  if(!localVexSupported()){error('Локальний голос не підтримується цим браузером.');return false;}
  if(timer||source||pending)stopLocalVex();
  const id=++serial;
@@ -51,6 +51,6 @@ export function playLocalVex(text,{status,end,error}){
   function armTimeout(){clearTimeout(timer);timer=setTimeout(()=>fail('Голос не відповідає. Натисни озвучення ще раз: завантажені фрагменти збережено.'),240000);}
   armTimeout();
   status('VEX: готую локальне озвучення…');
-  worker.postMessage({text});return true;
+  worker.postMessage({text,speed});return true;
  }catch(e){stopLocalVex();error(e.message);return false;}
 }
