@@ -101,3 +101,6 @@ To run Pages Functions locally with the AI binding, use Wrangler and authenticat
 ```bash
 npx wrangler pages dev dist --ai AI
 ```
+
+### Personal memory backup
+Open AI Chat → personal memory panel. Export a JSON backup or import an existing backup after confirming replacement of local notes. Keep exported files private: they contain plaintext notes. For an optional account-specific cloud backup, configure NOVA ID with Supabase and execute the updated `supabase/schema.sql` in the Supabase SQL editor. Use the explicit cloud save, restore or delete buttons; backups are not uploaded automatically. This is a manual backup, not automatic synchronization. Local notes are shared within the same browser profile and are not automatically removed on sign-out. The backup does not contain full conversations, images or account credentials.
