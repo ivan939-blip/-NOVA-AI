@@ -130,3 +130,21 @@ export function automaticMemory(notes,messages,enabled=false){
   const result=addMemory(existing,fact);
   return result.status==='added'?result:{items,status:result.status};
 }
+
+// Recovery is only invoked by an explicit user action, never on startup.
+export function recoverNameCandidate(conversations){
+  if(!Array.isArray(conversations))return null;
+  const recent=conversations.slice().sort((a,b)=>(Number(b?.updatedAt)||0)-(Number(a?.updatedAt)||0)).slice(0,100);
+  for(const chat of recent){
+    if(!Array.isArray(chat?.messages))continue;
+    for(let i=chat.messages.length-1;i>=Math.max(0,chat.messages.length-200);i--){
+      const m=chat.messages[i];
+      if(m?.role!=='user')continue;
+      const after=chat.messages[i+1];
+      if(after?.nameDecision==='dismissed')continue;
+      const name=nameSuggestion(chat.messages.slice(Math.max(0,i-1),i+1));
+      if(name)return name;
+    }
+  }
+  return null;
+}
