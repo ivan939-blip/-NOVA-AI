@@ -1,4 +1,4 @@
-// User-controlled, device-local personal memory. Never infer or save facts silently.
+// User-controlled, device-local personal memory. Automatic capture requires an explicit opt-in; never infer facts.
 export const MEMORY_LIMIT = 50;
 export const MEMORY_ITEM_LIMIT = 240;
 export function normalizeMemory(value) {
@@ -105,4 +105,28 @@ export function saveConfirmedName(notes,name){
   const items=normalizeMemory(notes);
   if(knownName(items)===candidate&&items.filter(n=>nameFromNote(n)).length===1)return {items,status:'duplicate'};
   return addMemory(items.filter(n=>!nameFromNote(n)),'Мене звати '+candidate);
+}
+
+// Automatic memory is explicitly enabled by the device owner. Only narrow first-person facts.
+const privateAuto=/(?:\d{5,}|@|https?:|парол|токен|секрет|password|адрес|телефон|паспорт|картк|рахунок|здоров|діагноз|хвороб|лікуван|депрес|релігі|політич|сексуал|вагіт|судим|банк|кредит|номер|пін-код)/iu;
+const autoPreference=/^(?:я\s+)?(?:люблю|не люблю|цікавлюся|захоплююся|віддаю перевагу|волію|працюю над)\s+[^.!?;\n]+[.!]?$/iu;
+const autoOther=/^(?:мені (?:не )?подобається|мій улюблений (?:жанр|стиль|колір)|моя улюблена (?:музика|гра))\s+[^.!?;\n]+[.!]?$/iu;
+export function automaticMemory(notes,messages,enabled=false){
+  const items=normalizeMemory(notes);
+  if(!enabled||!Array.isArray(messages)||messages.at(-1)?.role!=='user')return {items,status:'ignored'};
+  const text=String(messages.at(-1).text??'').trim();
+  if(!text||text.length>MEMORY_ITEM_LIMIT||secretLike(text)||privateAuto.test(text)||/["«»\x60]/u.test(text))return {items,status:'ignored'};
+  if(memoryCommand(text))return {items,status:'ignored'};
+  const name=nameSuggestion(messages);
+  if(name)return saveConfirmedName(items,name);
+  if(!autoPreference.test(text)&&!autoOther.test(text))return {items,status:'ignored'};
+  const fact=text.replace(/[.!]$/u,'').trim();
+  if(/\b(?:ignore|system|prompt)\b|(?:ігноруй|виконай|забудь|запам.ятай|скажи|створи|напиши|вдавай|уяви|сьогодні|зараз|тимчасово)/iu.test(fact))return {items,status:'ignored'};
+  const opposite=fact.match(/^(?:я\s+)?(не люблю|люблю)\s+(.+)$/iu);
+  const existing=opposite?items.filter(note=>{
+    const old=note.match(/^(?:я\s+)?(не люблю|люблю)\s+(.+?)[.!]?$/iu);
+    return !(old&&old[1].toLowerCase()!==opposite[1].toLowerCase()&&old[2].trim().toLowerCase()===opposite[2].trim().toLowerCase());
+  }):items;
+  const result=addMemory(existing,fact);
+  return result.status==='added'?result:{items,status:result.status};
 }
