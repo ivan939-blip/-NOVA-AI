@@ -15,3 +15,23 @@ create policy "Users manage their own library"
 on public.library_items for all to authenticated
 using ((select auth.uid()) = user_id)
 with check ((select auth.uid()) = user_id);
+
+-- Optional personal memory backup, one private row per signed-in account.
+create table if not exists public.personal_memory_backups (
+  user_id uuid primary key references auth.users(id) on delete cascade,
+  backup jsonb not null check (
+    jsonb_typeof(backup) = 'object' and
+    backup->>'format' = 'nova-personal-memory' and
+    backup->>'version' = '1' and
+    octet_length(backup::text) <= 100000
+  ),
+  updated_at timestamptz not null default now()
+);
+alter table public.personal_memory_backups enable row level security;
+revoke all on public.personal_memory_backups from anon;
+grant select, insert, update, delete on public.personal_memory_backups to authenticated;
+drop policy if exists "Users manage their own memory backup" on public.personal_memory_backups;
+create policy "Users manage their own memory backup"
+on public.personal_memory_backups for all to authenticated
+using ((select auth.uid()) = user_id)
+with check ((select auth.uid()) = user_id);
