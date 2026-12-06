@@ -167,6 +167,27 @@ try {
     assert.ok(!(await page.locator('#nova-chat-history').innerText()).includes('Розкажи щось цікаве'));
     const lunaChat=await page.evaluate(()=>JSON.parse(localStorage.getItem('nova-conversations')).find(c=>c.persona?.name==='LUNA'));
     assert.ok(lunaChat.messages.some(m=>m.speaker==='LUNA'));
+
+    await page.locator('.app-shell > nav').getByRole('button',{name:'Головна',exact:true}).click();
+    await page.locator('.nova-assistant-tile[data-go="characters"]').click();
+    await page.locator('[data-character="VEX"]').click();
+    assert.equal(await page.locator('.nova-chat-dock #nova-voice-feedback').count(),0);
+    assert.equal(await page.locator('.active-persona #nova-voice-feedback').count(),1);
+    const stageBefore=await page.locator('.nova-message-stage').boundingBox();
+    await page.evaluate(()=>{
+      window.Worker=class {postMessage(){this.onmessage?.({data:{type:'status',message:'Озвучую VEX: 1 / 1'}});}terminate(){}};
+    });
+    await page.locator('#nova-chat-toolbox > summary').click();
+    await page.locator('.nova-chat-voice-settings > summary').click();
+    await page.locator('#nova-vex-local-voice').check();
+    await page.locator('#nova-chat-toolbox > summary').click();
+    await page.locator('[data-speak-index]').last().click();
+    await page.locator('#nova-vex-stop').waitFor({state:'visible'});
+    assert.equal(await page.locator('#nova-voice-feedback').textContent(),'Готую звук…');
+    const stageDuring=await page.locator('.nova-message-stage').boundingBox();
+    assert.ok(Math.abs(stageBefore.height-stageDuring.height)<=1,'Voice status must not shrink messages');
+    await page.locator('#nova-vex-stop').click();
+    assert.equal(await page.locator('#nova-vex-stop').isVisible(),false);
     await context.close();
   }
 } finally {
