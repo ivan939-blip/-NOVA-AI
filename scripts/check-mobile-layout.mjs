@@ -92,6 +92,15 @@ try {
     assert.equal(await page.locator('.nova-refined-chat .nova-message-stage').getAttribute('data-theme'),'gothic');
     await page.screenshot({path:'layout-checks/chat-'+width+'x'+height+'.png',fullPage:true});
     console.log('chat '+width+'x'+height,JSON.stringify(chatLayout));
+
+    await page.locator('#chat-input').fill('Мене звати Іван');
+    await page.locator('.nova-chat-send').click();
+    await page.locator('[data-save-name]').waitFor();
+    assert.ok(!(await page.evaluate(()=>JSON.parse(localStorage.getItem('nova-personal-memory')||'[]'))).includes('Мене звати Іван'),'No automatic memory save');
+    await page.locator('[data-save-name]').click();
+    assert.ok((await page.evaluate(()=>JSON.parse(localStorage.getItem('nova-personal-memory')||'[]'))).includes('Мене звати Іван'),'Confirmed name must persist');
+    await page.locator('#nova-chat-new').click();
+    assert.ok((await page.evaluate(()=>JSON.parse(localStorage.getItem('nova-personal-memory')||'[]'))).includes('Мене звати Іван'),'Name survives new chat');
     await context.close();
   }
 } finally {
