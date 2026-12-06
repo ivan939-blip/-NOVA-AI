@@ -20,6 +20,6 @@ export function chooseCharacterVoice(voices,speaker,preferred='',legacy=''){
  if(selected)return selected;
  // Web Speech and Android do not expose gender consistently. Only trust
  // explicit male labels or known male voice names, never pitch alone.
- if(speaker==='VEX')return uk.find(v=>/(?:^|[\s_-])(?:male|ostap|остап|dmytro|дмитро|mykola|микола)(?:$|[\s_-])/iu.test(v.name||'')&&!/female|жіноч/iu.test(v.name||''))||null;
+ if(speaker==='VEX')return uk.find(v=>/(?:^|[\s_-])(?:male|ostap|остап|dmytro|дмитро|mykola|микола|anatol|anatoliy|анатоль|анатолій|volodymyr|володимир)(?:$|[\s_-])/iu.test(v.name||'')&&!/female|жіноч/iu.test(v.name||''))||null;
  return selectUkrainianVoice(uk,speaker==='NOVA'?legacy:'');
 }
