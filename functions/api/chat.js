@@ -61,11 +61,14 @@ export async function onRequestPost({ request, env }) {
   }
 
   if (body.stream === false && !persona?.name && !body.attachment && body.research !== true) {
-    const greeting = quickGreeting(messages);
-    if (greeting) return json({answer:greeting});
-    const question = messages.at(-1).content.toLocaleLowerCase('uk-UA').trim().replace(/[?!.]+$/u,'').trim();
-    if (/^(?:як тебе звати|як тебе називати|як твоє ім[’'ʼ]я|хто ти)$/u.test(question)) return json({answer:'Мене звати NOVA. Я твоя персональна AI-помічниця.'});
     const name=knownName(body.personalMemory);
+    const greeting = quickGreeting(messages);
+    if (greeting) return json({answer:name&&/^Привіт/u.test(greeting)?'Привіт, '+name+'! 🖤':greeting});
+    const rawQuestion = messages.at(-1).content.toLocaleLowerCase('uk-UA').trim().replace(/[?!.]+$/u,'').trim();
+    const question = rawQuestion.replace(/^привіт[,!.…\s]+/u,'').trim();
+    if (/^(?:як тебе звати|як тебе називати|як твоє ім[’'ʼ]я|хто ти)$/u.test(question)) {
+      return json({answer:(rawQuestion!==question?'Привіт! ':'')+'Мене звати NOVA. Я твоя персональна AI-помічниця.'+(name?' Пам’ятаю, що тебе звати '+name+'.':'')});
+    }
     if(name && /^(?:як мене звати|як моє ім[’'ʼ]я|ти пам[’'ʼ]ятаєш моє ім[’'ʼ]я)$/u.test(question)) return json({answer:'Тебе звати '+name+'. Це ім’я ти зберіг у моїй особистій пам’яті.'});
   }
 
