@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { normalizeMemory, addMemory, memoryCommand, memoryPrompt, recallHistory, suggestMemory, historyPrompt, memoryQuery, nameSuggestion, knownName, saveConfirmedName, automaticMemory } from '../src/personal-memory.js';
+import { normalizeMemory, addMemory, memoryCommand, memoryPrompt, recallHistory, suggestMemory, historyPrompt, memoryQuery, nameSuggestion, knownName, saveConfirmedName, automaticMemory, recoverNameCandidate } from '../src/personal-memory.js';
 import { onRequestPost } from '../functions/api/chat.js';
 
 test('memory accepts explicit notes, rejects duplicates and excessive sizes', () => {
@@ -98,5 +98,20 @@ test('automatic memory requires opt-in, accepts new facts and replaces conflicti
 test('automatic memory ignores likely private details, temporary statements and instructions',()=>{
   for(const text of ['Мій пароль 123','Я люблю рок сьогодні','Я люблю рок, напиши пісню','Я люблю «рок»','Я працюю над банківським рахунком','Мене звати Іван?','Напиши пісню','Привіт']){
     assert.equal(automaticMemory([],[{role:'user',text}],true).status,'ignored',text);
+  }
+});
+
+test('recover a name from an older introduction only on request',()=>{
+  const conversations=[{updatedAt:1,messages:[{role:'nova',text:'Скажи, як тебе звати?'},{role:'user',text:'Олег'}]},{updatedAt:2,messages:[{role:'user',text:'Привіт'}]}];
+  assert.equal(recoverNameCandidate(conversations),'Олег');
+  assert.equal(recoverNameCandidate([{messages:[{role:'user',text:'Олег'}]}]),null);
+  assert.equal(recoverNameCandidate([{messages:[{role:'user',text:'Мене звати Олег'},{role:'nova',nameDecision:'dismissed'}]}]),null);
+});
+test('a saved name personalizes a new conversation including combined greeting and identity question',async()=>{
+  for(const question of ['Привіт','Привіт як тебе звати','Привіт, як мене звати?']){
+    const request=new Request('https://nova.test/api/chat',{method:'POST',body:JSON.stringify({stream:false,messages:[{role:'user',content:question}],personalMemory:['Мене звати Олег']})});
+    const res=await onRequestPost({request,env:{AI:{run:async()=>{throw Error('Must not use inference');}}}});
+    assert.equal(res.status,200);
+    assert.match((await res.json()).answer,/Олег/);
   }
 });
