@@ -139,7 +139,14 @@ try {
     await page.waitForFunction(()=>!document.querySelector('.nova-chat-send')?.disabled);
     await page.locator('.app-shell > nav').getByRole('button',{name:'Головна',exact:true}).click();
     await page.locator('.nova-assistant-tile[data-go="characters"]').click();
+    assert.equal(await page.locator('.nova-character-card').count(),4);
+    assert.match(await page.locator('.nova-character-card').filter({hasText:'LUNA'}).innerText(),/Suno/);
+    const novaChatId=await page.evaluate(()=>JSON.parse(localStorage.getItem('nova-active-conversation')));
+    await page.locator('[data-character-photo="LUNA"]').setInputFiles({name:'portrait.png',mimeType:'image/png',buffer:Buffer.from(png,'base64')});
+    await page.locator('.nova-character-card').filter({hasText:'LUNA'}).locator('.nova-character-card-art img').waitFor();
     await page.locator('[data-character="LUNA"]').click();
+    assert.notEqual(await page.evaluate(()=>JSON.parse(localStorage.getItem('nova-active-conversation'))),novaChatId);
+    assert.match(await page.locator('.nova-chat-portrait').getAttribute('src'),/^data:image\/jpeg;base64,/);
     assert.equal(await page.locator('.nova-chat-title h2').textContent(),'LUNA');
     assert.equal(await page.locator('.message.nova .nova-message-author').last().textContent(),'LUNA');
     assert.ok(await page.locator('.nova-character-avatar').count()>=2);
@@ -153,7 +160,13 @@ try {
     assert.equal(await page.locator('.message.nova .nova-message-author').last().textContent(),'LUNA');
     await page.locator('#clear-persona').click();
     assert.equal(await page.locator('.nova-chat-title h2').textContent(),'NOVA AI');
-    assert.equal(await page.locator('.message.nova .nova-message-author').last().textContent(),'LUNA','Old messages retain speaker after switching');
+    assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('nova-active-conversation'))),novaChatId);
+    assert.equal(await page.locator('.message.nova .nova-message-author').last().textContent(),'NOVA','NOVA returns to its original conversation');
+    await page.locator('#nova-chat-history-toggle').click();
+    assert.match(await page.locator('#nova-chat-history > b').innerText(),/NOVA/);
+    assert.ok(!(await page.locator('#nova-chat-history').innerText()).includes('Розкажи щось цікаве'));
+    const lunaChat=await page.evaluate(()=>JSON.parse(localStorage.getItem('nova-conversations')).find(c=>c.persona?.name==='LUNA'));
+    assert.ok(lunaChat.messages.some(m=>m.speaker==='LUNA'));
     await context.close();
   }
 } finally {
