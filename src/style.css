@@ -377,7 +377,7 @@
 
 /* VEX voice controls occupy the existing persona row, never a separate panel. */
 .nova-refined-chat .active-persona{display:flex;align-items:center;gap:6px;min-width:0}
-.nova-refined-chat .nova-inline-voice{display:flex;align-items:center;justify-content:flex-end;gap:5px;flex:1;min-width:0;margin-left:auto}
+.nova-refined-chat .nova-inline-voice{display:flex;align-items:center;justify-content:flex-end;gap:5px;flex:1;min-width:0;min-height:32px;margin-left:auto}
 .nova-refined-chat .nova-inline-voice span{font-size:10px;line-height:1.2;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#d8b7ed}
-.nova-refined-chat .nova-inline-voice button{flex:0 0 28px;width:28px;height:28px;min-height:0;padding:0;border:1px solid #9569bd;border-radius:8px;color:#f3dcff;background:#39264e;font-size:12px;line-height:1}
+.nova-refined-chat .nova-inline-voice button{flex:0 0 32px;width:32px;height:32px;min-height:0;padding:0;border:1px solid #9569bd;border-radius:8px;color:#f3dcff;background:#39264e;font-size:12px;line-height:1}
 .nova-refined-chat .nova-inline-voice button[hidden]{display:none!important}
