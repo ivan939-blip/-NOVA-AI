@@ -32,6 +32,9 @@ jobs:
           npx playwright install --with-deps chromium
       - name: Check mobile home layout
         run: node scripts/check-mobile-layout.mjs
+      - name: Verify actual VEX voice synthesis
+        timeout-minutes: 5
+        run: node scripts/check-vex-voice.mjs
       - name: Save mobile layout screenshots
         if: always()
         uses: actions/upload-artifact@v4
