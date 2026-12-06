@@ -1,4 +1,4 @@
-import {VEX_MODEL,VEX_MODEL_CACHE,piperIds,piperTextChunks,mykytaId} from './vex-voice-data.js';
+import {VEX_MODEL,VEX_MODEL_CACHE,piperIds,piperTextChunks,mykytaId,vexSpeechScales} from './vex-voice-data.js';
 import {downloadModel} from './vex-model-download.js';
 const base=new URL('../api/voice-assets/',self.location.href).href;
 const runtimeFallback='https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/';
@@ -67,12 +67,12 @@ self.onmessage=async({data})=>{
    const result=await session.run({
     input:new ort.Tensor('int64',BigInt64Array.from(ids,BigInt),[1,ids.length]),
     input_lengths:tensor([ids.length]),
-    scales:new ort.Tensor('float32',Float32Array.from([.667,1,.8]),[3]),
+    scales:new ort.Tensor('float32',Float32Array.from(vexSpeechScales(data.speed)),[3]),
     sid:tensor([sid])
    });
    const pcm=result[session.outputNames[0]].data;
    if(!(pcm instanceof Float32Array)||!pcm.length)throw Error('Порожнє аудіо.');
-   parts.push(pcm.slice(),new Float32Array(Math.round(sampleRate*.12)));
+   parts.push(pcm.slice(),new Float32Array(Math.round(sampleRate*.06)));
   }
   const total=parts.reduce((n,p)=>n+p.length,0),pcm=new Float32Array(total);
   let offset=0,peak=.01;for(const part of parts){pcm.set(part,offset);offset+=part.length;for(const v of part)peak=Math.max(peak,Math.abs(v));}
