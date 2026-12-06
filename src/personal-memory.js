@@ -68,3 +68,11 @@ export function suggestMemory(conversations, current) {
   }
   return result;
 }
+
+export function createMemoryBackup(items) {
+  return {format:'nova-personal-memory',version:1,notes:normalizeMemory(items)};
+}
+export function parseMemoryBackup(value) {
+  if(!value || value.format!=='nova-personal-memory' || value.version!==1 || !Array.isArray(value.notes) || value.notes.length>MEMORY_LIMIT || value.notes.some(note=>typeof note!=='string'||!note.trim()||note.length>MEMORY_ITEM_LIMIT)) throw new Error('Некоректна резервна копія пам’яті NOVA.');
+  return normalizeMemory(value.notes);
+}

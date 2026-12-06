@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { normalizeMemory, addMemory, memoryCommand, memoryPrompt, recallHistory, suggestMemory, historyPrompt } from '../src/personal-memory.js';
+import { normalizeMemory, addMemory, memoryCommand, memoryPrompt, recallHistory, suggestMemory, historyPrompt, createMemoryBackup, parseMemoryBackup } from '../src/personal-memory.js';
 import { onRequestPost } from '../functions/api/chat.js';
 
 test('memory accepts explicit notes, rejects duplicates and excessive sizes', () => {
@@ -51,4 +51,15 @@ test('API passes old history as context rather than new instructions', async () 
   assert.match(observed.messages[0].content,/NOVA використовує Cloudflare/);
   assert.doesNotMatch(observed.messages[0].content,/12345/);
   assert.equal(observed.messages.at(-1).content,'Продовжимо NOVA');
+});
+
+test('portable backup round-trips notes and rejects malformed or oversized data',()=>{
+  const backup=createMemoryBackup(['Люблю музику','Працюю над проєктом']);
+  assert.deepEqual(parseMemoryBackup(JSON.parse(JSON.stringify(backup))),backup.notes);
+  assert.throws(()=>parseMemoryBackup({format:'other',version:1,notes:[]}));
+  assert.throws(()=>parseMemoryBackup({...backup,version:2}));
+  assert.throws(()=>parseMemoryBackup({...backup,notes:[42]}));
+  assert.throws(()=>parseMemoryBackup({...backup,notes:['x'.repeat(241)]}));
+  assert.throws(()=>parseMemoryBackup({...backup,notes:Array.from({length:51},(_,i)=>String(i))}));
+  assert.deepEqual(parseMemoryBackup(createMemoryBackup([])),[]);
 });
