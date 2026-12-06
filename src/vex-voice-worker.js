@@ -1,4 +1,5 @@
 import {VEX_MODEL,VEX_MODEL_CACHE,piperIds,piperTextChunks,mykytaId} from './vex-voice-data.js';
+import {downloadModel} from './vex-model-download.js';
 const base=new URL('../api/voice-assets/',self.location.href).href;
 const runtimeFallback='https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/';
 let engine,stage='Запуск рушія';
@@ -42,7 +43,8 @@ async function initialize(){
   const sid=mykytaId(config);
   stage='Завантаження моделі (77 МБ)';
   status('VEX: завантажую голосову модель (~77 МБ)…');
-  const model=await loadBytes('model.onnx',VEX_MODEL);
+  let modelCache;try{modelCache=await caches.open(VEX_MODEL_CACHE);}catch{}
+  const model=await downloadModel({url:base+'model.onnx',cacheKey:VEX_MODEL,cache:modelCache,status});
   self.postMessage({type:'status',message:'Ініціалізую локальний голос VEX…'});
   stage='Ініціалізація WebAssembly';
   const session=await ort.InferenceSession.create(model,{executionProviders:['wasm']});
