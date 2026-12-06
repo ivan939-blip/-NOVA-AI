@@ -346,3 +346,7 @@
 .nova-theme-actions button[data-save]{background:linear-gradient(145deg,#a262e0,#7439b0)}
 .nova-theme-dialog small,.nova-theme-status{display:block;color:#c4abd8;font-size:11px;margin:8px 0;line-height:1.4}
 .nova-theme-status:empty{display:none}
+
+/* Character badges keep the original NOVA portrait and wallpaper unchanged. */
+.nova-character-avatar{display:grid;place-items:center;width:100%;height:100%;color:#f5dfff;font-size:20px;font-weight:700;line-height:1;border-radius:inherit;text-shadow:0 0 10px #c48df3}
+.nova-refined-chat .nova-character-avatar.nova-chat-portrait{width:44px;height:44px;flex:0 0 44px;border-radius:15px;font-size:27px}
