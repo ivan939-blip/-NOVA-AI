@@ -1,24 +1,48 @@
 import {VEX_MODEL,VEX_MODEL_CACHE,piperIds,piperTextChunks,mykytaId} from './vex-voice-data.js';
-const runtime='https://cdnjs.cloudflare.com/ajax/libs/onnxruntime-web/1.20.1/';
+const base=new URL('../api/voice-assets/',self.location.href).href;
+const runtimeFallback='https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/';
 let engine,stage='Запуск рушія';
-async function loadFile(url){
- let cache;
- try{cache=await caches.open(VEX_MODEL_CACHE);const hit=await cache.match(url);if(hit)return hit;}catch{}
- const res=await fetch(url,{credentials:'omit'});
- if(!res.ok)throw Error('HTTP '+res.status+' під час завантаження '+(url.endsWith('.json')?'конфігурації':'моделі')+'.');
- if(cache)try{await cache.put(url,res.clone());}catch{}
- return res;
+const status=message=>self.postMessage({type:'status',message});
+async function loadBytes(file,fallback){
+ let cache;const url=base+file;
+ try{cache=await caches.open(VEX_MODEL_CACHE);const hit=await cache.match(fallback);if(hit){status('VEX: модель знайдена в кеші.');return await hit.arrayBuffer();}}catch{}
+ let last;
+ for(const address of [url,fallback]){
+  const controller=new AbortController();const timeout=setTimeout(()=>controller.abort(),90000);
+  try{
+   const res=await fetch(address,{credentials:'omit',signal:controller.signal});
+   if(!res.ok||!res.body||res.headers.get('Content-Type')?.includes('text/html'))throw Error('HTTP '+res.status);
+   const reader=res.body.getReader(),parts=[];let total=0,lastUpdate=0;
+   for(;;){const {done,value}=await reader.read();if(done)break;parts.push(value);total+=value.length;if(total>100000000)throw Error('Файл завеликий');if(file==='model.onnx'&&Date.now()-lastUpdate>350){lastUpdate=Date.now();status('VEX: завантажено '+(total/1048576).toFixed(1)+' МБ моделі');}}
+   const bytes=new Uint8Array(total);let offset=0;for(const p of parts){bytes.set(p,offset);offset+=p.length;}
+   if(cache)void cache.put(fallback,new Response(bytes)).catch(()=>{});
+   return bytes.buffer;
+  }catch(e){last=e;}finally{clearTimeout(timeout);}
+ }
+ throw Error('Не вдалося завантажити '+file+': '+(last?.message||'невідома помилка'));
+}
+async function loadRuntime(){
+ let last;
+ for(const root of [base,runtimeFallback]){
+  try{
+   const ort=await import(/* @vite-ignore */ root+'ort.wasm.min.mjs');
+   ort.env.wasm.numThreads=1;ort.env.wasm.proxy=false;ort.env.wasm.wasmPaths=root;
+   return ort;
+  }catch(e){last=e;}
+ }
+ throw Error('Рушій ONNX недоступний: '+last?.message);
 }
 async function initialize(){
  if(!engine)engine=(async()=>{
   self.postMessage({type:'status',message:'Завантажую голос Микита та рушій синтезу…'});
-  const ort=await import(/* @vite-ignore */ runtime+'ort.wasm.min.mjs');
-  ort.env.wasm.numThreads=1;ort.env.wasm.proxy=false;ort.env.wasm.wasmPaths=runtime;
+  const ort=await loadRuntime();
   stage='Конфігурація голосу';
-  const config=await (await loadFile(VEX_MODEL+'.json')).json();
+  status('VEX: завантажую конфігурацію голосу…');
+  const config=JSON.parse(new TextDecoder().decode(await loadBytes('model.onnx.json',VEX_MODEL+'.json')));
   const sid=mykytaId(config);
   stage='Завантаження моделі (77 МБ)';
-  const model=await (await loadFile(VEX_MODEL)).arrayBuffer();
+  status('VEX: завантажую голосову модель (~77 МБ)…');
+  const model=await loadBytes('model.onnx',VEX_MODEL);
   self.postMessage({type:'status',message:'Ініціалізую локальний голос VEX…'});
   stage='Ініціалізація WebAssembly';
   const session=await ort.InferenceSession.create(model,{executionProviders:['wasm']});
