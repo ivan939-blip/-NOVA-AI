@@ -15,7 +15,7 @@ const server=createServer(async(req,res)=>{
    res.setHeader('Content-Type','text/javascript');res.end(await readFile('dist'+path));return;
   }
   if(path.startsWith('/api/voice-assets/')){
-   const result=await onRequestGet({params:{file:path.split('/').pop()}});
+   const result=await onRequestGet({params:{file:path.split('/').pop()},request:new Request('http://localhost'+path,{headers:req.headers})});
    res.writeHead(result.status,Object.fromEntries(result.headers));
    if(result.body)Readable.fromWeb(result.body).pipe(res);else res.end();return;
   }
