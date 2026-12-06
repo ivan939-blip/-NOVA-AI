@@ -853,6 +853,7 @@ function bindRefinedChat(){
   toggle.onclick=()=>{history.hidden=!history.hidden;toggle.setAttribute('aria-expanded',String(!history.hidden));};
   $('#nova-chat-new').onclick=newChat;
   $('#nova-chat-settings').onclick=()=>{const box=$('#nova-chat-toolbox');box.open=!box.open;if(box.open)box.querySelector('summary').focus();};
+  screen.querySelectorAll('.nova-answer-content pre').forEach(pre=>{const code=pre.querySelector('code');if(!code)return;const copy=document.createElement('button');copy.type='button';copy.className='nova-copy-block';copy.textContent='Копіювати блок';copy.onclick=async()=>{try{await navigator.clipboard.writeText(code.textContent);copy.textContent='Скопійовано';}catch{copy.textContent='Не вдалося скопіювати';}};pre.after(copy);});
   const scroller=screen.querySelector('.messages');
   if(scroller)requestAnimationFrame(()=>{if(scroller.isConnected)scroller.scrollTop=scroller.scrollHeight;});
 }
