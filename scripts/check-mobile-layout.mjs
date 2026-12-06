@@ -41,6 +41,34 @@ try {
     for (const tile of await page.locator('.nova-assistant-tile').all()) {
       await tile.click({trial:true,timeout:3000});
     }
+
+    // Check the chat with an isolated mock API (no production traffic).
+    await page.route('**/api/chat', route => route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({answer:'Тестова відповідь NOVA.'})}));
+    await page.locator('.nova-assistant-tile[data-go="chat"]').click();
+    await page.locator('.nova-refined-chat').waitFor();
+    assert.equal(await page.locator('#nova-chat-toolbox').evaluate(e=>e.open),false,'Tools should be closed by default');
+    await page.locator('#nova-chat-toolbox > summary').click();
+    assert.ok(await page.locator('#nova-research').isVisible(),'Research toggle must remain available');
+    assert.ok(await page.locator('#nova-chat-memory-slot .personal-memory-panel').isVisible(),'Memory controls must remain available');
+    await page.locator('#nova-chat-toolbox > summary').click();
+    await page.locator('#chat-input').fill('Привіт, NOVA');
+    await page.locator('#chat-form button[type="submit"], #chat-form .nova-chat-send').click();
+    await page.locator('.message.nova .message-body p').filter({hasText:'Тестова відповідь NOVA.'}).waitFor();
+    const chatLayout=await page.evaluate(()=>{
+      const composer=document.querySelector('#chat-form').getBoundingClientRect();
+      const nav=document.querySelector('.app-shell > nav').getBoundingClientRect();
+      const messages=document.querySelector('.nova-refined-chat .messages').getBoundingClientRect();
+      return {composerTop:composer.top,composerBottom:composer.bottom,navTop:nav.top,navBottom:nav.bottom,messagesBottom:messages.bottom,messagesHeight:messages.height,width:document.documentElement.scrollWidth};
+    });
+    assert.ok(chatLayout.composerBottom<=chatLayout.navTop+1,'Chat composer overlaps navigation');
+    assert.ok(chatLayout.navBottom<=height+2,'Chat navigation falls below screen');
+    assert.ok(chatLayout.messagesBottom<=chatLayout.composerTop+1 && chatLayout.messagesHeight>0,'Chat messages overlap composer');
+    assert.ok(chatLayout.width<=width+1,'Chat horizontal overflow');
+    await page.locator('#nova-chat-history-toggle').click();
+    assert.ok(await page.locator('#nova-chat-history').isVisible(),'Chat history must be accessible');
+    await page.locator('#nova-chat-history-toggle').click();
+    await page.screenshot({path:'layout-checks/chat-'+width+'x'+height+'.png',fullPage:true});
+    console.log('chat '+width+'x'+height,JSON.stringify(chatLayout));
     await context.close();
   }
 } finally {
