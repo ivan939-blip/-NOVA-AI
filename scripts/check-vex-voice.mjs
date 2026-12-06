@@ -1,15 +1,18 @@
 import assert from 'node:assert/strict';
 import {createServer} from 'node:http';
-import {readFile} from 'node:fs/promises';
+import {readFile,readdir} from 'node:fs/promises';
 import {Readable} from 'node:stream';
 import {chromium} from 'playwright';
 import {onRequestGet} from '../functions/api/voice-assets/[file].js';
+const workerFile=(await readdir('dist/assets')).find(name=>/^vex-voice-worker-.*\.js$/.test(name));
+assert.ok(workerFile,'Built VEX voice worker missing');
+const workerPath='/assets/'+workerFile;
 const server=createServer(async(req,res)=>{
  try{
   const path=new URL(req.url,'http://localhost').pathname;
   if(path==='/'){res.setHeader('Content-Type','text/html');res.end('<!doctype html><title>VEX speech smoke test</title>');return;}
-  if(['/src/vex-voice-worker.js','/src/vex-voice-data.js'].includes(path)){
-   res.setHeader('Content-Type','text/javascript');res.end(await readFile('.'+path));return;
+  if(path===workerPath){
+   res.setHeader('Content-Type','text/javascript');res.end(await readFile('dist'+path));return;
   }
   if(path.startsWith('/api/voice-assets/')){
    const result=await onRequestGet({params:{file:path.split('/').pop()}});
@@ -27,8 +30,8 @@ try{
  page.on('console',m=>console.log(m.text()));
  page.on('pageerror',e=>console.error(e.message));
  await page.goto('http://127.0.0.1:'+server.address().port);
- const result=await page.evaluate(()=>new Promise((resolve,reject)=>{
-  const worker=new Worker('/src/vex-voice-worker.js',{type:'module'});
+ const result=await page.evaluate(workerPath=>new Promise((resolve,reject)=>{
+  const worker=new Worker(workerPath,{type:'module'});
   const timer=setTimeout(()=>{worker.terminate();reject(Error('Speech smoke test timed out'));},210000);
   worker.onerror=e=>{clearTimeout(timer);worker.terminate();reject(Error(e.message));};
   worker.onmessage=({data})=>{
@@ -40,7 +43,7 @@ try{
    resolve({samples:pcm.length,sampleRate:data.sampleRate,rms:Math.sqrt(energy/pcm.length),finite});
   };
   worker.postMessage({text:'Привіт! Мене звати Векс.'});
- }));
+ }),workerPath);
  console.log('Real synthesis result:',result);
  assert.ok(result.finite&&result.samples>result.sampleRate*.3&&result.rms>.0001,'Expected non-silent finite PCM from Mykyta voice');
 }finally{
