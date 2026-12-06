@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { normalizeMemory, addMemory, memoryCommand, memoryPrompt, recallHistory, suggestMemory, historyPrompt, memoryQuery } from '../src/personal-memory.js';
+import { normalizeMemory, addMemory, memoryCommand, memoryPrompt, recallHistory, suggestMemory, historyPrompt, memoryQuery, nameSuggestion, knownName, saveConfirmedName } from '../src/personal-memory.js';
 import { onRequestPost } from '../functions/api/chat.js';
 
 test('memory accepts explicit notes, rejects duplicates and excessive sizes', () => {
@@ -38,8 +38,8 @@ test('cross-chat recall is relevant, bounded, and excludes current chat and cred
   assert.deepEqual(recallHistory(chats,'current','NOVA Cloudflare'),['Мій проект NOVA використовує Cloudflare']);
   assert.deepEqual(recallHistory(chats,'current','пароль NOVA'),[]);
   assert.deepEqual(recallHistory(chats,'current','невідоме'),[]);
-  assert.deepEqual(suggestMemory(chats,[]),['Люблю джаз']);
-  assert.deepEqual(suggestMemory(chats,['Люблю джаз']),[]);
+  assert.deepEqual(suggestMemory(chats,[]),['Люблю джаз','Мій проект NOVA використовує Cloudflare']);
+  assert.deepEqual(suggestMemory(chats,['Люблю джаз']),['Мій проект NOVA використовує Cloudflare']);
   assert.equal(historyPrompt(['NOVA пароль example']),'');
   assert.match(historyPrompt(['NOVA використовує Cloudflare']), /застарілими/);
 });
@@ -60,4 +60,26 @@ test('natural explicit memory commands and credential exclusion',()=>{
   assert.equal(memoryPrompt(['мій пароль 123']),'');
   assert.equal(memoryQuery('Привіт',[{role:'user',text:'Створи пісню'}]),'Привіт');
   assert.match(memoryQuery('Продовжуй',[{role:'user',text:'Проєкт NOVA'}]),/Проєкт NOVA/);
+});
+
+test('name proposal recognizes an introduction, not arbitrary messages, and saves only after confirmation',()=>{
+  const chat=[{role:'nova',text:'Скажи, як тебе звати?'},{role:'user',text:'Іван'}];
+  assert.equal(nameSuggestion(chat),'Іван');
+  assert.equal(nameSuggestion([{role:'user',text:'Мене звати Іван'}]),'Іван');
+  assert.equal(nameSuggestion([{role:'user',text:'Іван'}]),null);
+  assert.equal(nameSuggestion([{role:'nova',text:'Як тебе звати?'},{role:'user',text:'Добре'}]),null);
+  assert.equal(knownName([]),null);
+  const saved=saveConfirmedName(['Люблю рок','Мене звати Петро'],'Іван');
+  assert.equal(saved.status,'added');
+  assert.deepEqual(saved.items,['Люблю рок','Мене звати Іван']);
+  assert.equal(knownName(saved.items),'Іван');
+  assert.equal(saveConfirmedName(saved.items,'Іван').status,'duplicate');
+});
+test('assistant knows its own name and recalls a confirmed user name even in a new chat',async()=>{
+  for(const [question,notes,pattern] of [['Як тебе звати?',[],/Мене звати NOVA/],['Як мене звати?',['Мене звати Іван'],/Тебе звати Іван/]]){
+    const request=new Request('https://nova.test/api/chat',{method:'POST',body:JSON.stringify({stream:false,messages:[{role:'user',content:question}],personalMemory:notes})});
+    const res=await onRequestPost({request,env:{AI:{run:async()=>{throw Error('Must not use inference for known identity');}}}});
+    assert.equal(res.status,200);
+    assert.match((await res.json()).answer,pattern);
+  }
 });
