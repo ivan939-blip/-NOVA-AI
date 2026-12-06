@@ -1,6 +1,7 @@
 import { renderAnswerMarkdown } from './answer-markdown.js';
 import './style.css';
 import { compressWallpaper, installChatTheme } from './chat-theme.js';
+import { speechText } from './speech-text.js';
 import { characterIdentity, characterDescription, messageIdentity, CHARACTER_CARDS, characterCard, characterChats, characterChatKey } from './character-identity.js';
 import { installProfile, normalizeProfile, PROFILE_KEY } from './personal-profile.js';
 import { normalizeMemory, addMemory, memoryCommand, recallHistory, suggestMemory, memoryQuery, nameSuggestion, knownName, saveConfirmedName, automaticMemory, recoverNameCandidate } from './personal-memory.js';
@@ -231,12 +232,12 @@ function speakNOVA(text,speaker=characterIdentity(activeCharacter).name){
   if(!text)return false;
   const sessionId=voiceSessionId;
   if(nativeVoice()){
-    try{setVoicePhase('speaking');setVoiceNotice('NOVA говорить…');window.NovaVoice.speak(voiceFriendlyText(text));return true;}
+    try{setVoicePhase('speaking');setVoiceNotice('NOVA говорить…');window.NovaVoice.speak(speechText(voiceFriendlyText(text)));return true;}
     catch(error){setVoiceNotice('Помилка Android TTS: '+(error?.message||'невідомо'));return false;}
   }
   try {
     window.speechSynthesis.cancel();
-    const utterance=new SpeechSynthesisUtterance(String(text).replace(/[`*_#]/g,' ').slice(0,3500));
+    const utterance=new SpeechSynthesisUtterance(speechText(String(text).replace(/[`*_#]/g,' ')).slice(0,3500));
     voiceSpeechUtterance=utterance;
     utterance.lang='uk-UA';utterance.rate=voiceProfile.rate;utterance.pitch=voiceProfile.pitch;utterance.volume=1;
     const voices=window.speechSynthesis.getVoices();
@@ -821,12 +822,12 @@ function bind(){
   $('#voice-back')?.addEventListener('click',()=>{stopVoiceRoom();active='chat';render();});
   $('#voice-room-start')?.addEventListener('click',()=>{unlockNOVAVoice();if(!voiceInputSupported&&!nativeVoice()){setVoiceNotice('На цьому Android WebView голосове введення недоступне. Відкрий NOVA AI у Chrome.');return;}if(!voiceOutputSupported&&!nativeVoice()){setVoiceNotice('На цьому пристрої недоступне озвучення. Перевір налаштування синтезу мовлення Android.');return;}if(voiceConversationMode){if(!voiceListening&&!chatBusy)startVoiceInput();return;}voiceSessionId++;voiceConversationMode=true;voiceAutoSpeak=true;voiceSendAfterRecognition=true;store.set('nova-voice-conversation-mode',true);store.set('nova-voice-autospeak',true);store.set('nova-voice-send-after-recognition',true);render();startVoiceInput();});
   $('#voice-room-stop')?.addEventListener('click',()=>{stopVoiceRoom();render();});
-  $('#voice-room-test')?.addEventListener('click',()=>{unlockNOVAVoice();speakNOVA('Привіт! Я NOVA. Тепер ми можемо розмовляти голосом.');});
+  $('#voice-room-test')?.addEventListener('click',()=>{unlockNOVAVoice();speakNOVA('Привіт! Мене звати '+characterIdentity(activeCharacter).name+'. Тепер ми можемо розмовляти голосом.');});
   $('#voice-input')?.addEventListener('click',startVoiceInput);
   $('#voice-conversation')?.addEventListener('click',()=>{unlockNOVAVoice();voiceConversationMode=!voiceConversationMode;store.set('nova-voice-conversation-mode',voiceConversationMode);if(voiceConversationMode){voiceAutoSpeak=true;voiceSendAfterRecognition=true;store.set('nova-voice-autospeak',true);store.set('nova-voice-send-after-recognition',true);setVoiceNotice('Голосовий діалог увімкнено. Говори після сигналу.');startVoiceInput();}else{window.speechSynthesis?.cancel();setVoiceNotice('Голосовий діалог завершено.');}const b=$('#voice-conversation');if(b){b.textContent=voiceConversationMode?'■ Завершити діалог':'☎ Голосовий діалог';b.setAttribute('aria-pressed',String(voiceConversationMode));}});
   $('#voice-autospeak')?.addEventListener('change',event=>{voiceAutoSpeak=event.target.checked;store.set('nova-voice-autospeak',voiceAutoSpeak);});
   $('#voice-send-after-recognition')?.addEventListener('change',event=>{voiceSendAfterRecognition=event.target.checked;store.set('nova-voice-send-after-recognition',voiceSendAfterRecognition);});
-  $('#voice-test')?.addEventListener('click',()=>{unlockNOVAVoice();speakNOVA('Привіт. Я NOVA. Голосовий канал працює.');});
+  $('#voice-test')?.addEventListener('click',()=>{unlockNOVAVoice();speakNOVA('Привіт. Мене звати '+characterIdentity(activeCharacter).name+'. Голосовий канал працює.');});
   document.querySelectorAll('[data-speak-index]').forEach(button=>button.onclick=()=>speakNOVA(messages[Number(button.dataset.speakIndex)]?.text,messageIdentity(messages[Number(button.dataset.speakIndex)]).name));
   $('#chat-input')?.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();$('#chat-form')?.requestSubmit();}});
   $('#chat-form')?.addEventListener('submit',async e=>{e.preventDefault();const input=$('#chat-input'),text=input.value.trim();if(!text||chatBusy)return;learnAdultVocabulary(text);messages.push({role:'user',text});persistChat();const options={attachment:pendingAttachment,research:researchNext};pendingAttachment=null;researchNext=false;await askNOVA(text,options);});
