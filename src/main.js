@@ -1,5 +1,5 @@
 import './style.css';
-import { normalizeMemory, addMemory, memoryCommand } from './personal-memory.js';
+import { normalizeMemory, addMemory, memoryCommand, recallHistory, suggestMemory } from './personal-memory.js';
 import { supabase, isCloudReady } from './supabase.js';
 
 const $ = (s) => document.querySelector(s);
@@ -8,6 +8,7 @@ const store = {
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { console.warn('NOVA local storage write failed',e); return false; } }
 };
 let personalMemory = normalizeMemory(store.get('nova-personal-memory', []));
+let recallEnabled = store.get('nova-cross-chat-recall', false) === true;
 function writePersonalMemory(items) {
   const next = normalizeMemory(items);
   if (!store.set('nova-personal-memory', next)) return false;
@@ -26,12 +27,30 @@ function installPersonalMemory() {
   if (!anchor) return;
   const panel = document.createElement('details');
   panel.className = 'studio-card personal-memory-panel';
-  panel.innerHTML = '<summary>✦ Особиста пам’ять (' + personalMemory.length + ' / 50)</summary><p>Нотатки зберігаються на цьому пристрої та надсилаються AI для відповідей у нових розмовах. Не додавай паролі чи інші секрети.</p><form id="memory-form"><label>Що NOVA має пам’ятати?<textarea id="memory-input" maxlength="240" required placeholder="Наприклад: люблю готичну музику"></textarea></label><button class="secondary" type="submit">Запам’ятати</button></form><p role="status" id="memory-status"></p><div id="memory-items"></div><button class="secondary" type="button" id="memory-clear">Очистити пам’ять</button><p class="notice">Видалення нотатки не видаляє її з історії старих чатів.</p>';
+  panel.innerHTML = '<summary>✦ Особиста пам’ять (' + personalMemory.length + ' / 50)</summary><p>Нотатки зберігаються на цьому пристрої та надсилаються AI для відповідей у нових розмовах. Не додавай паролі чи інші секрети.</p><form id="memory-form"><label>Що NOVA має пам’ятати?<textarea id="memory-input" maxlength="240" required placeholder="Наприклад: люблю готичну музику"></textarea></label><button class="secondary" type="submit">Запам’ятати</button></form><p role="status" id="memory-status"></p><label class="identity-toggle"><input type="checkbox" id="memory-recall"> Використовувати попередні розмови</label><p class="notice">За згодою NOVA шукатиме відповідні фрагменти старих чатів і передаватиме їх AI. Вимкни, якщо не хочеш ділитися ними. Фільтр секретів не гарантує повної приватності.</p><div id="memory-suggestions"></div><div id="memory-items"></div><button class="secondary" type="button" id="memory-clear">Очистити пам’ять</button><p class="notice">Видалення нотатки не видаляє її з історії старих чатів.</p>';
   anchor.after(panel);
   const items = panel.querySelector('#memory-items');
   const status = panel.querySelector('#memory-status');
   const input = panel.querySelector('#memory-input');
+  const recall = panel.querySelector('#memory-recall');
+  recall.checked = recallEnabled;
+  recall.onchange = () => {
+    if (store.set('nova-cross-chat-recall', recall.checked)) { recallEnabled = recall.checked; refresh(); }
+    else { recall.checked = recallEnabled; status.textContent = 'Не вдалося зберегти налаштування.'; }
+  };
   function refresh() {
+    const suggestions = panel.querySelector('#memory-suggestions');
+    suggestions.replaceChildren();
+    if (recallEnabled) {
+      const candidates = suggestMemory(conversations, personalMemory);
+      if (candidates.length) {
+        const heading = document.createElement('p'); heading.textContent = 'Пропозиції для пам’яті (лише після твого підтвердження):'; suggestions.append(heading);
+        for (const fact of candidates) {
+          const button = document.createElement('button'); button.type = 'button'; button.className = 'secondary'; button.textContent = '＋ ' + fact;
+          button.onclick = () => { status.textContent = rememberFact(fact); refresh(); }; suggestions.append(button);
+        }
+      }
+    }
     panel.querySelector('summary').textContent = '✦ Особиста пам’ять (' + personalMemory.length + ' / 50)';
     items.replaceChildren();
     personalMemory.forEach((fact, index) => {
@@ -426,13 +445,13 @@ async function askNOVA(text) {
       messages.push({role:'nova',text:rememberFact(command.value)});
       return;
     }
-    const history=(voiceConversationMode?messages.slice(-8):messages)
+    const history=messages.slice(voiceConversationMode?-5:-20)
       .filter((m,i,items)=>!(i===0&&m.role==='nova')&&!(i===items.length-1&&m.role==='user'&&m.text===text))
-      .map(m=>({role:m.role==='nova'?'assistant':'user',content:m.text}));
+      .map(m=>({role:m.role==='nova'?'assistant':'user',content:String(m.text).slice(0,voiceConversationMode?500:3000)}));
     const result=await fetch(`${import.meta.env.BASE_URL}api/chat`,{
       method:'POST',
       headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({messages:[...history,{role:'user',content:text}],voiceMode:voiceConversationMode,personalMemory,persona:activeCharacter,adultTone:Boolean(adult&&adultTone),styleMemory:adult&&adultTone&&adultLearning?adultVocabulary:undefined}),
+      body:JSON.stringify({messages:[...history,{role:'user',content:text}],voiceMode:voiceConversationMode,personalMemory,relatedHistory:recallEnabled?recallHistory(conversations,activeConversationId,[...messages.slice(-3).filter(m=>m.role==='user').map(m=>m.text),text].join(' ')):[],persona:activeCharacter,adultTone:Boolean(adult&&adultTone),styleMemory:adult&&adultTone&&adultLearning?adultVocabulary:undefined}),
       signal:controller.signal
     });
 
