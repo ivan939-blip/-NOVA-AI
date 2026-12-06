@@ -67,6 +67,21 @@ try {
     await page.locator('#nova-chat-history-toggle').click();
     assert.ok(await page.locator('#nova-chat-history').isVisible(),'Chat history must be accessible');
     await page.locator('#nova-chat-history-toggle').click();
+
+    await page.locator('#nova-chat-settings').click();
+    const themeDialog=page.locator('#nova-theme-dialog');
+    await themeDialog.waitFor();
+    await themeDialog.locator('[data-preset="neon"]').click();
+    await themeDialog.locator('[data-save]').click();
+    assert.equal(await page.locator('.nova-refined-chat .nova-message-stage').getAttribute('data-theme'),'neon');
+    await page.locator('.app-shell > nav [data-go="home"]').click();
+    assert.equal(await page.locator('.nova-chat-wallpaper').count(),0,'Chat wallpaper must never appear on home');
+    await page.locator('.nova-assistant-tile[data-go="chat"]').click();
+    assert.equal(await page.locator('.nova-refined-chat .nova-message-stage').getAttribute('data-theme'),'neon','Theme must survive re-render');
+    await page.locator('#nova-chat-settings').click();
+    await themeDialog.locator('[data-reset]').click();
+    await themeDialog.locator('[data-save]').click();
+    assert.equal(await page.locator('.nova-refined-chat .nova-message-stage').getAttribute('data-theme'),'gothic');
     await page.screenshot({path:'layout-checks/chat-'+width+'x'+height+'.png',fullPage:true});
     console.log('chat '+width+'x'+height,JSON.stringify(chatLayout));
     await context.close();
