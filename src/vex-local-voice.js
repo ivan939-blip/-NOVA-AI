@@ -40,7 +40,7 @@ export function playLocalVex(text,{status,end,error}){
   worker.onerror=e=>fail('Не вдалося запустити локальний рушій: '+(e.message||'помилка Web Worker'));
   worker.onmessage=({data})=>{
    if(id!==serial)return;
-   if(data.type==='status'){status(data.message);return;}
+   if(data.type==='status'){armTimeout();status(data.message);return;}
    if(data.type==='error'){fail(data.message);return;}
    if(data.type!=='audio')return;
    clearTimeout(timer);timer=null;
@@ -48,7 +48,8 @@ export function playLocalVex(text,{status,end,error}){
    if(context?.state==='running'){void replayLocalVex();}
    else status('VEX: звук готовий. Натисни «Відтворити готовий звук».');
   };
-  timer=setTimeout(()=>fail('Голос не встиг згенеруватися. Спробуй коротку фразу або системний чоловічий голос.'),180000);
+  function armTimeout(){clearTimeout(timer);timer=setTimeout(()=>fail('Голос не відповідає. Натисни озвучення ще раз: завантажені фрагменти збережено.'),240000);}
+  armTimeout();
   status('VEX: готую локальне озвучення…');
   worker.postMessage({text});return true;
  }catch(e){stopLocalVex();error(e.message);return false;}
