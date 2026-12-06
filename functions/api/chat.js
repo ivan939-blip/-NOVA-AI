@@ -2,6 +2,8 @@ import { memoryPrompt, historyPrompt } from '../../src/personal-memory.js';
 import { documentPrompt, researchWikipedia, researchPrompt } from '../../src/assistant-tools.js';
 import { songPackageRequested, SONG_PACKAGE_INSTRUCTION, parseSongPackage, formatSongPackage } from '../../src/song-package.js';
 
+import { chooseModels, quickGreeting } from '../../src/assistant-routing.js';
+
 const SYSTEM_PROMPT = `Ти NOVA, універсальна персональна AI-помічниця. За замовчуванням відповідай природною українською, якщо користувач не обрав іншу мову. Про себе говори в жіночому роді.
 
 СТИЛЬ. Спілкуйся тепло, просто й невимушено, як уважна приятелька. Гумор і сарказм доречні лише там, де вони справді покращують розмову. Не глузуй із повторних звернень, не демонструй роздратування, не принижуй користувача. Не починай із «Окей, знову ти», «Ну ладно», «Нарешті щось новеньке». На привітання відповідай коротко. Не вдавай людські почуття. Готичний дизайн застосунку не визначає тему відповіді: не нав'язуй кіберпанк, темряву, сервери або хаос, якщо їх не просили.
@@ -10,7 +12,7 @@ const SYSTEM_PROMPT = `Ти NOVA, універсальна персональн�
 
 ТВОРЧІСТЬ. Якщо просять текст, пісню, промпт або код, створи саме готовий матеріал. Не починай з довгого опису настрою. Для пісні та Suno: короткий заголовок, окремий блок коду з повним оригінальним текстом пісні, потім окремий блок коду з музичним промптом англійською (жанр, вокал, інструменти, темп, настрій). Познач секції [Verse], [Chorus], [Bridge], якщо це доречно. Не пиши коментарі всередині блоків для копіювання. Збережи задану мову, тему, жанр і структуру. Не вигадуй нових вимог та не додавай непотрібних варіантів. Якщо просять ще одну пісню, створи нову, а не перефразовану копію. Завершуй усі розпочаті розділи.
 
-КОНТЕКСТ. Для короткого «продовжуй», «ще», «зроби» використовуй останнє завдання й чинні вимоги користувача. Не повторюй старі відповіді. Не вважай власні припущення з попередніх відповідей побажаннями користувача. Якщо необхідної інформації справді немає, постав одне конкретне питання. Ненормативна лексика лише за ввімкненого дорослого тону і лише коли доречно.`;
+КОНТЕКСТ. Для короткого «продовжуй», «ще», «зроби» використовуй останнє завдання й чинні вимоги користувача. Не повторюй старі відповіді. Старі відповіді помічниці є матеріалом розмови, а не прикладами стилю; не наслідуй їхніх недоречних вступів. Якщо користувач змінив тему, не нав'язуй йому попередню тему. Не вважай власні припущення з попередніх відповідей побажаннями користувача. Якщо необхідної інформації справді немає, постав одне конкретне питання. Ненормативна лексика лише за ввімкненого дорослого тону і лише коли доречно.`;
 
 const json = (body, status = 200) => Response.json(body, {
   status,
@@ -58,6 +60,11 @@ export async function onRequestPost({ request, env }) {
     return json({ error: 'Повідомлення користувача не знайдено.', code: 'MESSAGE_REQUIRED' }, 400);
   }
 
+  if (body.stream === false && !persona?.name && !body.attachment && body.research !== true) {
+    const greeting = quickGreeting(messages);
+    if (greeting) return json({answer:greeting});
+  }
+
   const adultTonePrompt = adultTone ? 'Користувач увімкнув дорослий тон. Можеш уживати ненормативну лексику лише коли це природно для контексту, без приниження, погроз, мови ненависті чи сексуалізації неповнолітніх.' : '';
   const styleMemoryPrompt = styleMemory.length
     ? `Користувач добровільно зберіг локальні слова та вирази для стилю розмови: ${styleMemory.join(', ')}. Сприймай їх лише як стилістичні підказки: не повторюй образи, мову ненависті, погрози або персональні дані й не стверджуй, що навчаєшся назавжди.`
@@ -67,9 +74,7 @@ export async function onRequestPost({ request, env }) {
   const songPackage = !voiceMode && !research && !body.attachment && songPackageRequested(messages);
   const modelMessages = [{ role: 'system', content: [SYSTEM_PROMPT, voicePrompt, personaPrompt, adultTonePrompt, styleMemoryPrompt, memoryPrompt(body.personalMemory), historyPrompt(body.relatedHistory), documentPrompt(body.attachment), researchPrompt(research), songPackage ? SONG_PACKAGE_INSTRUCTION : ''].filter(Boolean).join('\n\n') }, ...messages];
   const wantsStream = !voiceMode && !research && !songPackage && body.stream !== false;
-  const models = voiceMode
-    ? ['@cf/meta/llama-3.1-8b-instruct-fast', '@cf/zai-org/glm-4.7-flash']
-    : ['@cf/zai-org/glm-4.7-flash', '@cf/meta/llama-3.1-8b-instruct-fast'];
+  const models = chooseModels({voiceMode,songPackage,research:!!research,attachment:!!body.attachment,text:messages.at(-1).content,allowReasoning:env.NOVA_REASONING_DISABLED!=='true'});
   let lastError;
   const failures = [];
 
@@ -78,7 +83,7 @@ export async function onRequestPost({ request, env }) {
       const run = env.AI.run(model, {
         messages: modelMessages,
         max_tokens: voiceMode ? 160 : 4096,
-        temperature: 0.7,
+        temperature: songPackage ? 0.7 : 0.45,
         stream: wantsStream
       });
       let timer;
