@@ -298,3 +298,18 @@
  .app-shell:has(.nova-refined-chat)>nav .nav-item.active{color:#efb6ff}
  .app-shell:has(.nova-refined-chat)>nav .nav-item.active:after{content:'';position:absolute;width:55%;height:3px;bottom:-4px;left:22.5%;border-radius:5px;background:#e5a9ff;box-shadow:0 0 10px #d46dff}
 }
+
+/* Readable, safe assistant Markdown in the existing chat design. */
+.nova-refined-chat .nova-answer-content{font:400 15px/1.6 system-ui,sans-serif;overflow-wrap:anywhere;min-width:0;color:#f8f0ff}
+.nova-refined-chat .nova-answer-content p{white-space:normal;margin:8px 0}
+.nova-refined-chat .nova-answer-content h2,.nova-refined-chat .nova-answer-content h3,.nova-refined-chat .nova-answer-content h4{font-size:1.12em;line-height:1.35;color:#f0d9ff;margin:16px 0 8px}
+.nova-answer-content strong{color:#f7eaff;font-weight:700}
+.nova-answer-content ul,.nova-answer-content ol{padding-left:21px;margin:8px 0}
+.nova-answer-content li{margin:4px 0}
+.nova-answer-content hr{border:0;border-top:1px solid #9270ae66;margin:14px 0}
+.nova-answer-content code{font:400 .88em/1.5 ui-monospace,monospace;background:#130d20;border-radius:5px;padding:2px 4px;white-space:pre-wrap}
+.nova-answer-content pre{position:relative;margin:10px 0 0;padding:12px;border:1px solid #986aba66;border-radius:10px;background:#130d20;white-space:pre-wrap;overflow-wrap:anywhere;max-width:100%}
+.nova-answer-content pre code{padding:0;background:none}
+.nova-truncated-note{margin-top:10px;font-size:12px;color:#e8bdfb}
+.nova-truncated-note button,.nova-copy-block{background:#39234d;color:#f5e5ff;border:1px solid #9971bb;border-radius:8px;padding:6px 9px;font-size:11px;margin:5px 0}
+.nova-refined-chat .message.user .nova-answer-content p{white-space:pre-wrap}
