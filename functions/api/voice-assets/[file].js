@@ -12,11 +12,13 @@ export async function onRequestGet({params}){
  const name=params?.file;
  if(typeof name!=='string'||!Object.hasOwn(VOICE_ASSETS,name))return new Response('Not found',{status:404});
  const asset=VOICE_ASSETS[name];
+ const controller=new AbortController();const timeout=setTimeout(()=>controller.abort(),25000);
  try{
-  const upstream=await fetch(asset.url,{redirect:'follow',signal:AbortSignal.timeout(25000)});
+  const upstream=await fetch(asset.url,{redirect:'follow',signal:controller.signal});
+  clearTimeout(timeout);
   if(!upstream.ok||!upstream.body)return new Response('Voice asset unavailable: '+upstream.status,{status:502});
   const headers=new Headers({'Content-Type':asset.type,'Cache-Control':'public, max-age=86400','X-Content-Type-Options':'nosniff'});
   const length=upstream.headers.get('Content-Length');if(length&&!upstream.headers.get('Content-Encoding'))headers.set('Content-Length',length);
   return new Response(upstream.body,{headers});
- }catch{return new Response('Voice asset download failed',{status:502});}
+ }catch{return new Response('Voice asset download failed',{status:502});}finally{clearTimeout(timeout);}
 }
