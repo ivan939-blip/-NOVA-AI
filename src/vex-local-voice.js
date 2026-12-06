@@ -1,40 +1,55 @@
-// Optional on-device voice. AudioContext is resumed during the user's click.
-let worker,context,source,serial=0,timer;
+// Unlock sound on the user's gesture and keep generated speech ready for manual replay.
+let worker,context,source,serial=0,timer,pending;
 export function stopLocalVex(){
- serial++;clearTimeout(timer);timer=null;
+ serial++;clearTimeout(timer);timer=null;pending=null;
  if(worker){worker.terminate();worker=null;}
  if(source){try{source.stop();}catch{}source=null;}
 }
 export function localVexSupported(){return typeof Worker==='function'&&Boolean(globalThis.AudioContext||globalThis.webkitAudioContext);}
-export function playLocalVex(text,{status,end,error}){
- if(!localVexSupported()){error('Локальний голос не підтримується цим браузером.');return false;}
- // Keep a warm worker for consecutive replies; terminate it if a job is interrupted.
- if(timer||source){stopLocalVex();}
- const id=++serial;
+export function unlockLocalVex(){
+ if(!localVexSupported())return Promise.resolve(false);
  try{
   context ||= new (globalThis.AudioContext||globalThis.webkitAudioContext)();
-  const ready=context.resume();
+  return context.resume().then(()=>context.state==='running',()=>false);
+ }catch{return Promise.resolve(false);}
+}
+export function hasPendingVex(){return !!pending;}
+export async function replayLocalVex(){
+ if(!pending)return false;
+ const job=pending;
+ const unlocked=await unlockLocalVex();
+ if(job.id!==serial||pending!==job)return false;
+ if(!unlocked){job.status('VEX: браузер заблокував звук. Натисни «Відтворити готовий звук».');return false;}
+ try{
+  const buffer=context.createBuffer(1,job.pcm.length,job.sampleRate);
+  buffer.copyToChannel(job.pcm,0);
+  source=context.createBufferSource();source.buffer=buffer;source.connect(context.destination);
+  source.onended=()=>{if(job.id!==serial)return;source=null;job.end();};
+  source.start();pending=null;job.status('VEX говорить голосом Микита…');return true;
+ }catch(e){job.error(e.message);return false;}
+}
+export function playLocalVex(text,{status,end,error}){
+ if(!localVexSupported()){error('Локальний голос не підтримується цим браузером.');return false;}
+ if(timer||source||pending)stopLocalVex();
+ const id=++serial;
+ try{
+  // Never await resume before synthesis: mobile autoplay may keep the promise pending.
+  void unlockLocalVex();
   worker ||= new Worker(new URL('./vex-voice-worker.js',import.meta.url),{type:'module'});
   const fail=message=>{if(id!==serial)return;stopLocalVex();error(message);};
-  worker.onerror=()=>fail('Не вдалося запустити локальний рушій голосу.');
-  worker.onmessage=async({data})=>{
+  worker.onerror=e=>fail('Не вдалося запустити локальний рушій: '+(e.message||'помилка Web Worker'));
+  worker.onmessage=({data})=>{
    if(id!==serial)return;
    if(data.type==='status'){status(data.message);return;}
    if(data.type==='error'){fail(data.message);return;}
    if(data.type!=='audio')return;
    clearTimeout(timer);timer=null;
-   try{
-    await ready;if(id!==serial)return;
-    if(context.state!=='running')throw Error('Натисни озвучення ще раз, щоб дозволити звук.');
-    const pcm=new Float32Array(data.pcm);
-    const buffer=context.createBuffer(1,pcm.length,data.sampleRate);buffer.copyToChannel(pcm,0);
-    source=context.createBufferSource();source.buffer=buffer;source.connect(context.destination);
-    source.onended=()=>{if(id!==serial)return;source=null;end();};
-    status('VEX говорить голосом Микита…');source.start();
-   }catch(e){fail(e.message);}
+   pending={id,pcm:new Float32Array(data.pcm),sampleRate:data.sampleRate,status,end,error};
+   if(context?.state==='running'){void replayLocalVex();}
+   else status('VEX: звук готовий. Натисни «Відтворити готовий звук».');
   };
-  timer=setTimeout(()=>fail('Локальна генерація голосу перевищила час очікування. Спробуй коротший текст або системний голос.'),180000);
-  ready.catch(e=>fail(e.message));
+  timer=setTimeout(()=>fail('Голос не встиг згенеруватися. Спробуй коротку фразу або системний чоловічий голос.'),180000);
+  status('VEX: готую локальне озвучення…');
   worker.postMessage({text});return true;
  }catch(e){stopLocalVex();error(e.message);return false;}
 }
