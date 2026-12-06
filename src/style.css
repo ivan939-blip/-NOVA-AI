@@ -157,3 +157,13 @@
 .nova-portrait-settings label,.nova-portrait-settings input{display:block;width:100%;margin:8px 0}
 .nova-portrait-settings button{display:block;width:100%;margin:8px 0}
 @media(min-width:600px){.nova-assistant-grid{gap:12px}.nova-assistant-grid .nova-assistant-tile{min-height:84px;padding:12px;gap:14px}.nova-tile-icon{width:46px;flex-basis:46px}.nova-tile-icon svg{width:42px;height:42px}.nova-home-header{grid-template-columns:52px 1fr 52px}.nova-home-header button{width:52px;height:52px}.nova-ask-panel{padding:18px}.nova-ask-heading{gap:20px}}
+
+.nova-chat-tools{display:flex;flex-wrap:wrap;gap:7px 10px;align-items:center;padding:10px;margin:10px 0;border:1px solid #65427d;border-radius:14px;background:#1d112a;color:#e9d9f5;font-size:12px}
+.nova-chat-tools .secondary{width:auto;padding:7px 10px;margin:0;cursor:pointer;font-size:12px}
+.nova-chat-tools .nova-research-toggle{display:flex;align-items:center;gap:5px;margin:0;font:inherit;color:inherit}
+.nova-chat-tools input[type=checkbox]{accent-color:#b86bea}
+.nova-chat-tools small,.nova-chat-tools [role=status]{flex-basis:100%;line-height:1.4;color:#cbb1de;overflow-wrap:anywhere}
+.nova-chat-tools [role=status]:empty{display:none}
+.nova-chat-tools [hidden]{display:none!important}
+.nova-sources{display:grid;gap:5px;padding:8px 0;border-top:1px solid #a780bb55;margin-top:8px;font-size:12px}
+.nova-sources a{color:#e3b5ff;overflow-wrap:anywhere}
