@@ -77,7 +77,7 @@ test('complete creative requests fall back when the first model returns only rea
     env:{AI:{run:async(model,opts)=>{
       models.push(model);
       assert.equal(opts.stream,false);
-      assert.equal(opts.max_tokens,2400);
+      assert.equal(opts.max_tokens,4096);
       if(models.length===1)return {choices:[{message:{reasoning_content:'Thinking...',content:''}}]};
       return {choices:[{message:{content:'Куплет і музичний промпт'}}]};
     }}}
@@ -96,4 +96,9 @@ test('both models returning blank text produce an explicit failure',async()=>{
   const data=await res.json();
   assert.equal(data.code,'AI_RUN_FAILED');
   assert.deepEqual(data.failures.map(f=>f.reason),['EMPTY_RESPONSE','EMPTY_RESPONSE']);
+});
+
+test('reports a partial response when the provider reaches its token limit',async()=>{
+  const res=await onRequestPost({request:request(JSON.stringify({stream:false,messages:[{role:'user',content:'Створи пісню'}]})),env:{AI:{run:async()=>({choices:[{message:{content:'Куплет'},finish_reason:'length'}]})}}});
+  assert.deepEqual(await res.json(),{answer:'Куплет',truncated:true});
 });
