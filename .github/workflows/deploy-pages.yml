@@ -26,3 +26,16 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build
+      - name: Install mobile browser test tools
+        run: |
+          npm install --no-save --package-lock=false --no-audit --no-fund playwright@1.56.1
+          npx playwright install --with-deps chromium
+      - name: Check mobile home layout
+        run: node scripts/check-mobile-layout.mjs
+      - name: Save mobile layout screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: NOVA-mobile-layout
+          path: layout-checks/
+          if-no-files-found: ignore
