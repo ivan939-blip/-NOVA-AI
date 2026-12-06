@@ -369,3 +369,6 @@
 .nova-character-status{color:#e0b8fb!important}
 .nova-character-avatar{object-fit:cover;object-position:center 28%}
 @media(max-width:599px){.nova-character-screen .nova-character-cards{grid-template-columns:1fr}.nova-character-card{display:grid;grid-template-columns:minmax(95px,34%) minmax(0,1fr)}.nova-character-card-art{height:100%;min-height:190px}.nova-character-card-copy{padding:10px}.nova-character-card-copy h3{font-size:18px}}
+
+.nova-voice-feedback:empty{display:none}
+.nova-voice-feedback{font-size:12px;line-height:1.4;color:#e9c8ff;margin:4px 0;padding:7px 9px;border:1px solid #9165b675;border-radius:9px;background:#241830}
