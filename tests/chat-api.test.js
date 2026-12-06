@@ -69,3 +69,31 @@ test('handles OPTIONS and rejects unsupported methods', async () => {
   const get = await onRequest({ request: request(null, 'GET') });
   assert.equal(get.status, 405);
 });
+
+test('complete creative requests fall back when the first model returns only reasoning', async () => {
+  const models=[];
+  const res=await onRequestPost({
+    request:request(JSON.stringify({stream:false,messages:[{role:'user',content:'Створи слова пісні та промпт'}]})),
+    env:{AI:{run:async(model,opts)=>{
+      models.push(model);
+      assert.equal(opts.stream,false);
+      assert.equal(opts.max_tokens,2400);
+      if(models.length===1)return {choices:[{message:{reasoning_content:'Thinking...',content:''}}]};
+      return {choices:[{message:{content:'Куплет і музичний промпт'}}]};
+    }}}
+  });
+  assert.equal(res.status,200);
+  assert.equal(models.length,2);
+  assert.deepEqual(await res.json(),{answer:'Куплет і музичний промпт'});
+});
+test('blank response field does not hide a valid alternative answer',async()=>{
+  const res=await onRequestPost({request:request(JSON.stringify({stream:false,messages:[{role:'user',content:'hello'}]})),env:{AI:{run:async()=>({response:' ',choices:[{message:{content:'Привіт'}}]})}}});
+  assert.deepEqual(await res.json(),{answer:'Привіт'});
+});
+test('both models returning blank text produce an explicit failure',async()=>{
+  const res=await onRequestPost({request:request(JSON.stringify({stream:false,messages:[{role:'user',content:'hello'}]})),env:{AI:{run:async()=>({response:' '})}}});
+  assert.equal(res.status,502);
+  const data=await res.json();
+  assert.equal(data.code,'AI_RUN_FAILED');
+  assert.deepEqual(data.failures.map(f=>f.reason),['EMPTY_RESPONSE','EMPTY_RESPONSE']);
+});
