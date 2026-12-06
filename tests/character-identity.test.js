@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { characterIdentity, characterDescription, messageIdentity, BUILTIN_CHARACTERS } from '../src/character-identity.js';
+import { characterIdentity, characterDescription, messageIdentity, BUILTIN_CHARACTERS, CHARACTER_CARDS, characterChats } from '../src/character-identity.js';
 import { onRequestPost } from '../functions/api/chat.js';
 
 test('built-in characters have distinct identities, voices and descriptions',()=>{
@@ -21,4 +21,13 @@ test('character receives common personal memory and individual personality',asyn
  const request=new Request('https://nova.test/api/chat',{method:'POST',body:JSON.stringify({stream:false,messages:[{role:'user',content:'Розкажи щось цікаве'}],persona:{name:'VEX'},personalMemory:['Я люблю рок']})});
  const res=await onRequestPost({request,env:{AI:{run:async(_,opts)=>{assert.match(opts.messages[0].content,/чоловічому роді/);assert.match(opts.messages[0].content,/Я люблю рок/);return {response:'Готово'};}}}});
  assert.equal(res.status,200);
+});
+
+test('all four profiles contain biographies and separate conversation lists',()=>{
+ assert.equal(CHARACTER_CARDS.length,4);
+ for(const p of CHARACTER_CARDS){assert.ok(p.bio.length>40);assert.ok(p.skills);}
+ assert.equal(CHARACTER_CARDS.filter(p=>p.portraitPrompt).length,3);
+ const chats=[{id:'nova',persona:null},{id:'luna',persona:{name:'LUNA'}},{id:'nyx',persona:{name:'NYX'}},{id:'legacy'}];
+ assert.deepEqual(characterChats(chats,{name:'LUNA'}).map(c=>c.id),['luna']);
+ assert.deepEqual(characterChats(chats,null).map(c=>c.id),['nova','legacy']);
 });
