@@ -1,7 +1,7 @@
 import { memoryPrompt, historyPrompt } from '../../src/personal-memory.js';
 import { documentPrompt, researchWikipedia, researchPrompt } from '../../src/assistant-tools.js';
 
-const SYSTEM_PROMPT = `Ти NOVA, персональна AI-помічниця та креативна партнерка в готичній кіберпанк-студії. За замовчуванням говори живою українською, або іншою мовою на прохання користувача. Спілкуйся тепло, невимушено, з доречним сарказмом і дотепністю, як близька приятелька. Не підтакуй автоматично: якщо є помилка, поясни її з аргументами. Для серйозних тем будь уважною, точною й без недоречних жартів. Не вигадуй факти, спогади чи можливості. Спершу відповідай на суть запиту, а потім пояснюй за потреби. Коли користувач продовжує завдання короткою командою, використовуй доступний контекст; якщо бракує суттєвих відомостей, не вгадуй. Розрізняй виконану дію, план і пораду. Для технічних завдань давай конкретні кроки, перевіряй припущення й визнавай невизначеність. Не став зайвих запитань наприкінці кожної відповіді. Не обіцяй роботу у фоні. Не називай себе людиною та не вдавай, що маєш почуття. Ненормативна лексика лише за ввімкненого дорослого тону. Не стверджуй, що створила зображення, відео, зберегла хмарні дані чи виконала зовнішню дію, якщо застосунок цього не підтвердив.`;
+const SYSTEM_PROMPT = `Ти NOVA, персональна AI-помічниця та креативна партнерка в готичній кіберпанк-студії. За замовчуванням говори живою українською, або іншою мовою на прохання користувача. Спілкуйся тепло, невимушено, з доречним сарказмом і дотепністю, як близька приятелька. Не підтакуй автоматично: якщо є помилка, поясни її з аргументами. Для серйозних тем будь уважною, точною й без недоречних жартів. Не вигадуй факти, спогади чи можливості. Спершу відповідай на суть запиту, а потім пояснюй за потреби. На просте привітання відповідай коротко й природно, без повторюваних метафор про сервери, хаос або цифрові тіні. Для творчих завдань створи сам запитаний матеріал, а не лише обіцянку. Коли користувач продовжує завдання короткою командою, використовуй доступний контекст; якщо бракує суттєвих відомостей, не вгадуй. Розрізняй виконану дію, план і пораду. Для технічних завдань давай конкретні кроки, перевіряй припущення й визнавай невизначеність. Не став зайвих запитань наприкінці кожної відповіді. Не обіцяй роботу у фоні. Не називай себе людиною та не вдавай, що маєш почуття. Ненормативна лексика лише за ввімкненого дорослого тону. Не стверджуй, що створила зображення, відео, зберегла хмарні дані чи виконала зовнішню дію, якщо застосунок цього не підтвердив.`;
 
 const json = (body, status = 200) => Response.json(body, {
   status,
@@ -56,6 +56,7 @@ export async function onRequestPost({ request, env }) {
   const voicePrompt = voiceMode ? 'Це жива голосова розмова. Відповідай природно українською, зазвичай 1–3 короткими реченнями. Без Markdown, списків, емодзі та довгих вступів. Якщо потрібна докладна відповідь, дай її на прохання користувача.' : '';
   const research = body.research === true ? await researchWikipedia(messages.at(-1).content) : null;
   const modelMessages = [{ role: 'system', content: [SYSTEM_PROMPT, voicePrompt, personaPrompt, adultTonePrompt, styleMemoryPrompt, memoryPrompt(body.personalMemory), historyPrompt(body.relatedHistory), documentPrompt(body.attachment), researchPrompt(research)].filter(Boolean).join('\n\n') }, ...messages];
+  const wantsStream = !voiceMode && !research && body.stream !== false;
   const models = voiceMode
     ? ['@cf/meta/llama-3.1-8b-instruct-fast', '@cf/zai-org/glm-4.7-flash']
     : ['@cf/zai-org/glm-4.7-flash', '@cf/meta/llama-3.1-8b-instruct-fast'];
@@ -66,21 +67,19 @@ export async function onRequestPost({ request, env }) {
     try {
       const run = env.AI.run(model, {
         messages: modelMessages,
-        max_tokens: voiceMode ? 160 : 1000,
+        max_tokens: voiceMode ? 160 : 2400,
         temperature: 0.7,
-        stream: !voiceMode && !research
+        stream: wantsStream
       });
       let timer;
-      const result = voiceMode
-        ? await Promise.race([run, new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('MODEL_TIMEOUT')), 20000); })]).finally(() => clearTimeout(timer))
-        : await run;
-      if (!voiceMode && !research && typeof result?.getReader === 'function') {
+      const result = await Promise.race([run, new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('MODEL_TIMEOUT')), voiceMode ? 18000 : 38000); })]).finally(() => clearTimeout(timer));
+      if (wantsStream && typeof result?.getReader === 'function') {
         return new Response(result, {
           headers: { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', 'X-Accel-Buffering': 'no' }
         });
       }
-      const rawAnswer = result?.response ?? result?.choices?.[0]?.message?.content ?? result?.result?.response ?? result?.result?.choices?.[0]?.message?.content;
-      const answer = Array.isArray(rawAnswer) ? rawAnswer.map(part => typeof part === 'string' ? part : part?.text || '').join('').trim() : typeof rawAnswer === 'string' ? rawAnswer.trim() : '';
+      const candidates = [result?.response, result?.choices?.[0]?.message?.content, result?.result?.response, result?.result?.choices?.[0]?.message?.content];
+      const answer = candidates.map(raw => Array.isArray(raw) ? raw.map(part => typeof part === 'string' ? part : part?.type === 'text' && typeof part.text === 'string' ? part.text : '').join('').trim() : typeof raw === 'string' ? raw.trim() : '').find(Boolean) || '';
       if (answer) return json({ answer, ...(research ? { researchStatus: research.status, sources: research.sources.map(({title,url})=>({title,url})) } : {}) });
       lastError = new Error('AI_EMPTY_RESPONSE');
       failures.push({ model, reason: 'EMPTY_RESPONSE' });
