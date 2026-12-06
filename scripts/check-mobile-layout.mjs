@@ -74,13 +74,14 @@ try {
     await themeDialog.locator('[data-preset="neon"]').click();
     await themeDialog.locator('[data-save]').click();
     assert.equal(await page.locator('.nova-refined-chat .nova-message-stage').getAttribute('data-theme'),'neon');
-    await page.locator('.app-shell > nav [data-go="home"]').click();
+    await page.locator('.app-shell > nav').getByRole('button',{name:'Головна',exact:true}).click();
     assert.equal(await page.locator('.nova-chat-wallpaper').count(),0,'Chat wallpaper must never appear on home');
     await page.locator('.nova-assistant-tile[data-go="chat"]').click();
     assert.equal(await page.locator('.nova-refined-chat .nova-message-stage').getAttribute('data-theme'),'neon','Theme must survive re-render');
     await page.locator('#nova-chat-settings').click();
 
-    await themeDialog.locator('input[type=file]').setInputFiles({name:'wallpaper.png',mimeType:'image/png',buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jR1sAAAAASUVORK5CYII=','base64')});
+    const png=await page.evaluate(()=>{const canvas=document.createElement('canvas');canvas.width=16;canvas.height=16;const ctx=canvas.getContext('2d');ctx.fillStyle='#5b307d';ctx.fillRect(0,0,16,16);return canvas.toDataURL('image/png').split(',')[1];});
+    await themeDialog.locator('input[type=file]').setInputFiles({name:'wallpaper.png',mimeType:'image/png',buffer:Buffer.from(png,'base64')});
     await themeDialog.locator('[data-preset="custom"][aria-pressed="true"]').waitFor();
     await themeDialog.locator('[data-save]').click();
     assert.equal(await page.locator('.nova-refined-chat .nova-message-stage').getAttribute('data-theme'),'custom');
