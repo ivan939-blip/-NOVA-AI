@@ -233,3 +233,14 @@
   .nova-age-icon{width:27px;height:27px}
   .nova-tile-arrow{font-size:17px}
 }
+
+/* Keep navigation in normal flow so even short screens can scroll to every tile. */
+@media(max-width:599px){
+  .app-shell:has(.nova-assistant-home){height:100dvh;min-height:540px}
+  .app-shell:has(.nova-assistant-home)>.app-content{flex:1 1 auto;min-height:min-content}
+  .app-shell:has(.nova-assistant-home) .nova-assistant-home{flex:1 1 auto;min-height:min-content}
+  .nova-home-header{flex:none}
+  .nova-home-portrait{flex:1 1 0px;height:auto;min-height:135px;max-height:360px}
+  .nova-home-portrait img{position:absolute;inset:0}
+  .app-shell:has(.nova-assistant-home)>nav{position:relative;bottom:auto;flex:none}
+}
