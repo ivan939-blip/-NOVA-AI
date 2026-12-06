@@ -14,7 +14,7 @@ export function normalizeProfile(value){
  for(const p of Array.isArray(v.projects)?v.projects.slice(0,30):[]){
   if(projects.length>=12)break;
   const id=safeText(p?.id,80),name=safeText(p?.name,100),goal=safeText(p?.goal,600),progress=safeText(p?.progress,1000);
-  if(!/^[a-zA-Z0-9_-]+$/.test(id)||!name||projects.some(x=>x.id===id)||privateText(name+' '+goal+' '+progress))continue;
+  if(!/^[a-zA-Z0-9_-]+$/.test(id)||!name||projects.some(x=>x.id===id)||privateText.test(name+' '+goal+' '+progress))continue;
   projects.push({id,name,goal,progress});
  }
  const options=(key)=>typeof v[key]==='string'&&Object.hasOwn(PROFILE_OPTIONS[key],v[key])?v[key]:DEFAULT_PROFILE[key];
@@ -53,7 +53,7 @@ export function installProfile(panel,store){
  $('[data-project-new]').onclick=()=>{if(commit({...profile,activeProject:''})){refresh();$('#nova-project-name').focus();}};
  $('[data-project-save]').onclick=()=>{
   const name=$('#nova-project-name').value.trim(),goal=$('#nova-project-goal').value.trim(),progress=$('#nova-project-progress').value.trim();
-  if(!name||privateText(name+' '+goal+' '+progress)){status.textContent='Вкажи назву і не додавай паролі або ключі.';return;}
+  if(!name||privateText.test(name+' '+goal+' '+progress)){status.textContent='Вкажи назву і не додавай паролі або ключі.';return;}
   const id=profile.activeProject||globalThis.crypto?.randomUUID?.()||'project-'+Date.now();
   if(!profile.activeProject&&profile.projects.length>=12){status.textContent='До 12 проєктів. Видали непотрібний.';return;}
   const projects=[...profile.projects.filter(p=>p.id!==id),{id,name,goal,progress}];
