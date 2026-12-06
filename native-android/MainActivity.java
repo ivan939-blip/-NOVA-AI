@@ -120,10 +120,34 @@ public class MainActivity extends BridgeActivity {
         return "OK";
       }catch(Exception error){return "SAVE_FAILED";}
     }
-    @JavascriptInterface public void speak(String text) {
+    @JavascriptInterface public String getUkrainianVoices() {
+      org.json.JSONArray result = new org.json.JSONArray();
+      try {
+        java.util.Set<android.speech.tts.Voice> voices = tts == null ? null : tts.getVoices();
+        if(voices != null) for(android.speech.tts.Voice v : voices){
+          if(!"uk".equals(v.getLocale().getLanguage())) continue;
+          org.json.JSONObject item = new org.json.JSONObject();
+          item.put("name",v.getName());item.put("voiceURI",v.getName());item.put("lang",v.getLocale().toLanguageTag());
+          result.put(item);
+        }
+      }catch(Exception ignored){}
+      return result.toString();
+    }
+    @JavascriptInterface public void speak(String text) { speakWithVoice(text,"",0.95f,1.0f); }
+    @JavascriptInterface public void speakWithVoice(String text,String voiceName,float rate,float pitch) {
       runOnUiThread(() -> {
         if(tts == null){emit("speech-error","TTS unavailable");return;}
         tts.stop();
+        if(voiceName != null && !voiceName.isEmpty()){
+          android.speech.tts.Voice selected=null;
+          java.util.Set<android.speech.tts.Voice> voices=tts.getVoices();
+          if(voices!=null)for(android.speech.tts.Voice v:voices)if("uk".equals(v.getLocale().getLanguage())&&voiceName.equals(v.getName())){selected=v;break;}
+          if(selected==null||tts.setVoice(selected)!=TextToSpeech.SUCCESS){emit("speech-error","Обраний український голос недоступний.");return;}
+        }else{
+          tts.setLanguage(new Locale("uk","UA"));
+        }
+        tts.setSpeechRate(Math.max(.82f,Math.min(.98f,rate)));
+        tts.setPitch(Math.max(.86f,Math.min(1.08f,pitch)));
         tts.setOnUtteranceProgressListener(new android.speech.tts.UtteranceProgressListener(){
           @Override public void onStart(String id){emit("speech-start","");}
           @Override public void onDone(String id){emit("speech-end","");}
