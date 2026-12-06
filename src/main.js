@@ -1,6 +1,7 @@
 import { renderAnswerMarkdown } from './answer-markdown.js';
 import './style.css';
 import { installChatTheme } from './chat-theme.js';
+import { installProfile, normalizeProfile, PROFILE_KEY } from './personal-profile.js';
 import { normalizeMemory, addMemory, memoryCommand, recallHistory, suggestMemory, memoryQuery, nameSuggestion, knownName, saveConfirmedName, automaticMemory, recoverNameCandidate } from './personal-memory.js';
 import { supabase, isCloudReady } from './supabase.js';
 
@@ -32,8 +33,9 @@ function installPersonalMemory() {
   if (!anchor) return;
   const panel = document.createElement('details');
   panel.className = 'studio-card personal-memory-panel';
-  panel.innerHTML = '<summary>✦ Особиста пам’ять (' + personalMemory.length + ' / 50)</summary><p>Нотатки зберігаються на цьому пристрої та надсилаються AI для відповідей у нових розмовах. Не додавай паролі чи інші секрети.</p><form id="memory-form"><label>Що NOVA має пам’ятати?<textarea id="memory-input" maxlength="240" required placeholder="Наприклад: люблю готичну музику"></textarea></label><button class="secondary" type="submit">Запам’ятати</button></form><p role="status" id="memory-status"></p><label class="identity-toggle"><input type="checkbox" id="memory-auto"> Автоматична пам’ять</label><p class="notice">Зберігати явно повідомлені ім’я, вподобання та проєкти з нових розмов без окремого підтвердження. Факти можна переглянути, змінити або видалити. Не зберігай секрети: фільтр не розпізнає всі приватні дані.</p><label class="identity-toggle"><input type="checkbox" id="memory-recall"> Використовувати попередні розмови</label><p class="notice">За згодою NOVA шукатиме відповідні фрагменти старих чатів і передаватиме їх AI. Вимкни, якщо не хочеш ділитися ними. Фільтр секретів не гарантує повної приватності.</p><button class="secondary" type="button" id="memory-recover-name">Відновити ім’я з попередніх чатів</button><div id="memory-suggestions"></div><div id="memory-items"></div><button class="secondary" type="button" id="memory-clear">Очистити пам’ять</button><p class="notice">Видалення нотатки не видаляє її з історії старих чатів.</p>';
+  panel.innerHTML = '<summary>✦ Особиста пам’ять (' + personalMemory.length + ' / 50)</summary><p>Нотатки зберігаються на цьому пристрої та надсилаються AI для відповідей у нових розмовах. Не додавай паролі чи інші секрети.</p><form id="memory-form"><label>Що NOVA має пам’ятати?<textarea id="memory-input" maxlength="240" required placeholder="Наприклад: люблю готичну музику"></textarea></label><button class="secondary" type="submit">Запам’ятати</button></form><p role="status" id="memory-status"></p><label class="identity-toggle"><input type="checkbox" id="memory-auto"> Автоматична пам’ять</label><p class="notice">Зберігати явно повідомлені ім’я, вподобання та проєкти з нових розмов без окремого підтвердження. Факти можна переглянути, змінити або видалити. Не зберігай секрети: фільтр не розпізнає всі приватні дані.</p><label class="identity-toggle"><input type="checkbox" id="memory-recall"> Використовувати попередні розмови</label><p class="notice">За згодою NOVA шукатиме відповідні фрагменти старих чатів і передаватиме їх AI. Вимкни, якщо не хочеш ділитися ними. Фільтр секретів не гарантує повної приватності.</p><button class="secondary" type="button" id="memory-recover-name">Відновити ім’я з попередніх чатів</button><div id="memory-suggestions"></div><div id="memory-items"></div><details id="nova-personal-profile" class="studio-card"></details><button class="secondary" type="button" id="memory-clear">Очистити пам’ять</button><p class="notice">Видалення нотатки не видаляє її з історії старих чатів.</p>';
   const slot=$('#nova-chat-memory-slot'); if(slot) slot.append(panel); else anchor.after(panel);
+  installProfile(panel,store);
   const items = panel.querySelector('#memory-items');
   const status = panel.querySelector('#memory-status');
   const input = panel.querySelector('#memory-input');
@@ -511,7 +513,7 @@ async function askNOVA(text, options={}) {
     const result=await fetch(`${import.meta.env.BASE_URL}api/chat`,{
       method:'POST',
       headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({messages:[...history,{role:'user',content:text}],attachment:options.attachment||undefined,research:options.research===true,stream:false,voiceMode:voiceConversationMode,personalMemory,relatedHistory:recallEnabled?recallHistory(conversations,activeConversationId,memoryQuery(text,messages)):[],persona:activeCharacter,adultTone:Boolean(adult&&adultTone),styleMemory:adult&&adultTone&&adultLearning?adultVocabulary:undefined}),
+      body:JSON.stringify({messages:[...history,{role:'user',content:text}],attachment:options.attachment||undefined,research:options.research===true,stream:false,voiceMode:voiceConversationMode,personalMemory,personalProfile:normalizeProfile(store.get(PROFILE_KEY,null)),relatedHistory:recallEnabled?recallHistory(conversations,activeConversationId,memoryQuery(text,messages)):[],persona:activeCharacter,adultTone:Boolean(adult&&adultTone),styleMemory:adult&&adultTone&&adultLearning?adultVocabulary:undefined}),
       signal:controller.signal
     });
 
