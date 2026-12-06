@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {piperTextChunks,piperIds,mykytaId,VEX_MODEL} from '../src/vex-voice-data.js';
+import {piperTextChunks,piperIds,mykytaId,VEX_MODEL,vexSpeechSpeed,vexSpeechScales} from '../src/vex-voice-data.js';
 test('Piper Ukrainian text is normalized and split into bounded chunks',()=>{
  assert.deepEqual(piperTextChunks('ПРИВІТ, Векс! AI 🖤'),['привіт, векс! ей ай']);
  assert.deepEqual(piperTextChunks(''),[]);
@@ -13,4 +13,13 @@ test('Piper text model uses BOS, padding and EOS, with explicit male speaker id'
  assert.deepEqual(piperIds('аб',config),[1,12,0,13,0,2]);
  assert.equal(mykytaId(config),1);
  assert.throws(()=>mykytaId({...config,speaker_id_map:{mykyta:0}}));
+});
+
+test('speech speed changes model duration without resampling audio or altering other synthesis scales',()=>{
+ assert.equal(vexSpeechSpeed(undefined),1.12);
+ assert.equal(vexSpeechSpeed(Infinity),1.12);
+ assert.equal(vexSpeechSpeed(3),1.3);
+ assert.equal(vexSpeechSpeed(.2),.85);
+ assert.deepEqual(vexSpeechScales(1),[.667,1,.8]);
+ assert.deepEqual(vexSpeechScales(1.25),[.667,.8,.8]);
 });
