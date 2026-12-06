@@ -1,7 +1,7 @@
 // Optional on-device voice. AudioContext is resumed during the user's click.
 let worker,context,source,serial=0,timer;
 export function stopLocalVex(){
- serial++;clearTimeout(timer);
+ serial++;clearTimeout(timer);timer=null;
  if(worker){worker.terminate();worker=null;}
  if(source){try{source.stop();}catch{}source=null;}
 }
