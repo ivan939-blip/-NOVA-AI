@@ -79,6 +79,13 @@ try {
     await page.locator('.nova-assistant-tile[data-go="chat"]').click();
     assert.equal(await page.locator('.nova-refined-chat .nova-message-stage').getAttribute('data-theme'),'neon','Theme must survive re-render');
     await page.locator('#nova-chat-settings').click();
+
+    await themeDialog.locator('input[type=file]').setInputFiles({name:'wallpaper.png',mimeType:'image/png',buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jR1sAAAAASUVORK5CYII=','base64')});
+    await themeDialog.locator('[data-preset="custom"][aria-pressed="true"]').waitFor();
+    await themeDialog.locator('[data-save]').click();
+    assert.equal(await page.locator('.nova-refined-chat .nova-message-stage').getAttribute('data-theme'),'custom');
+    assert.match(await page.locator('.nova-refined-chat .nova-chat-wallpaper').evaluate(e=>e.style.backgroundImage),/data:image\/jpeg;base64,/);
+    await page.locator('#nova-chat-settings').click();
     await themeDialog.locator('[data-reset]').click();
     await themeDialog.locator('[data-save]').click();
     assert.equal(await page.locator('.nova-refined-chat .nova-message-stage').getAttribute('data-theme'),'gothic');
