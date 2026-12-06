@@ -1,4 +1,4 @@
-const CACHE='nova-v8';
+const CACHE='nova-v9';
 // Vite fingerprints the manifest and icon at build time. Cache the stable shell
 // here; fetched fingerprinted assets are cached by the network-first handler.
 const ASSETS=['./','./index.html'];
@@ -9,7 +9,7 @@ self.addEventListener('install',event=>event.waitUntil(
 
 self.addEventListener('activate',event=>event.waitUntil(
   caches.keys()
-    .then(keys=>Promise.all(keys.filter(key=>key!==CACHE).map(key=>caches.delete(key))))
+    .then(keys=>Promise.all(keys.filter(key=>/^nova-v\d+$/.test(key)&&key!==CACHE).map(key=>caches.delete(key))))
     .then(()=>self.clients.claim())
 ));
 
