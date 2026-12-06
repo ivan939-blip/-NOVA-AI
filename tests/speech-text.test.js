@@ -33,3 +33,11 @@ test('VEX uses a male Ukrainian voice if identified, never an automatic female f
  assert.equal(chooseCharacterVoice([female,male],'NOVA','','f'),female);
  assert.notEqual(characterVoiceKey('LUNA'),characterVoiceKey('VEX'));
 });
+
+test('recognizes RHVoice male Ukrainian voices automatically',()=>{
+ const anatol={name:'RHVoice-Anatol',lang:'uk-UA',voiceURI:'anatol'};
+ const volodymyr={name:'Volodymyr',lang:'uk-UA',voiceURI:'volodymyr'};
+ const natalia={name:'Natalia',lang:'uk-UA',voiceURI:'natalia'};
+ assert.equal(chooseCharacterVoice([natalia,anatol],'VEX'),anatol);
+ assert.equal(chooseCharacterVoice([natalia,volodymyr],'VEX'),volodymyr);
+});
