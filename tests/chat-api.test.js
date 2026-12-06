@@ -102,3 +102,19 @@ test('reports a partial response when the provider reaches its token limit',asyn
   const res=await onRequestPost({request:request(JSON.stringify({stream:false,messages:[{role:'user',content:'Створи пісню'}]})),env:{AI:{run:async()=>({choices:[{message:{content:'Куплет'},finish_reason:'length'}]})}}});
   assert.deepEqual(await res.json(),{answer:'Куплет',truncated:true});
 });
+
+test('assistant is task-first, does not impose gothic themes, and separates Suno deliverables', async () => {
+  const res=await onRequestPost({
+    request:request(JSON.stringify({stream:false,messages:[{role:'user',content:'Напиши веселу пісню для Suno'}]})),
+    env:{AI:{run:async(_,opts)=>{
+      const prompt=opts.messages[0].content;
+      assert.match(prompt,/не нав'язуй кіберпанк/);
+      assert.match(prompt,/окремий блок коду з повним оригінальним текстом пісні/);
+      assert.match(prompt,/окремий блок коду з музичним промптом англійською/);
+      assert.match(prompt,/не демонструй роздратування/);
+      assert.equal(opts.messages.at(-1).content,'Напиши веселу пісню для Suno');
+      return {response:'Готовий текст'};
+    }}}
+  });
+  assert.equal(res.status,200);
+});
