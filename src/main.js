@@ -1,4 +1,5 @@
 import './style.css';
+import { normalizeMemory, addMemory, memoryCommand } from './personal-memory.js';
 import { supabase, isCloudReady } from './supabase.js';
 
 const $ = (s) => document.querySelector(s);
@@ -6,6 +7,76 @@ const store = {
   get(k, fallback) { try { return JSON.parse(localStorage.getItem(k)) ?? fallback; } catch { return fallback; } },
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { console.warn('NOVA local storage write failed',e); return false; } }
 };
+let personalMemory = normalizeMemory(store.get('nova-personal-memory', []));
+function writePersonalMemory(items) {
+  const next = normalizeMemory(items);
+  if (!store.set('nova-personal-memory', next)) return false;
+  personalMemory = next;
+  return true;
+}
+function rememberFact(value) {
+  const result = addMemory(personalMemory, value);
+  if (result.status === 'duplicate') return 'Ця нотатка вже є в моїй пам’яті.';
+  if (result.status === 'full') return 'Пам’ять заповнена. Видали непотрібні нотатки.';
+  if (result.status !== 'added') return 'Напиши непорожню нотатку до 240 символів.';
+  return writePersonalMemory(result.items) ? 'Зберегла нотатку в пам’яті цього пристрою.' : 'Не вдалося зберегти нотатку на пристрої.';
+}
+function installPersonalMemory() {
+  const anchor = $('.chat-topbar');
+  if (!anchor) return;
+  const panel = document.createElement('details');
+  panel.className = 'studio-card personal-memory-panel';
+  panel.innerHTML = '<summary>✦ Особиста пам’ять (' + personalMemory.length + ' / 50)</summary><p>Нотатки зберігаються на цьому пристрої та надсилаються AI для відповідей у нових розмовах. Не додавай паролі чи інші секрети.</p><form id="memory-form"><label>Що NOVA має пам’ятати?<textarea id="memory-input" maxlength="240" required placeholder="Наприклад: люблю готичну музику"></textarea></label><button class="secondary" type="submit">Запам’ятати</button></form><p role="status" id="memory-status"></p><div id="memory-items"></div><button class="secondary" type="button" id="memory-clear">Очистити пам’ять</button><p class="notice">Видалення нотатки не видаляє її з історії старих чатів.</p>';
+  anchor.after(panel);
+  const items = panel.querySelector('#memory-items');
+  const status = panel.querySelector('#memory-status');
+  const input = panel.querySelector('#memory-input');
+  function refresh() {
+    panel.querySelector('summary').textContent = '✦ Особиста пам’ять (' + personalMemory.length + ' / 50)';
+    items.replaceChildren();
+    personalMemory.forEach((fact, index) => {
+      const row = document.createElement('div');
+      row.className = 'saved';
+      const label = document.createElement('p');
+      label.textContent = fact;
+      const edit = document.createElement('button');
+      edit.type = 'button';
+      edit.textContent = 'Змінити';
+      edit.onclick = () => {
+        const value = window.prompt('Виправ нотатку:', fact);
+        if (value === null) return;
+        const rest = personalMemory.filter((_, i) => i !== index);
+        const result = addMemory(rest, value);
+        if (result.status !== 'added') { status.textContent = 'Нотатка порожня, задовга або вже існує.'; return; }
+        if (writePersonalMemory(result.items)) { refresh(); status.textContent = 'Нотатку оновлено.'; }
+        else status.textContent = 'Не вдалося оновити пам’ять.';
+      };
+      const remove = document.createElement('button');
+      remove.type = 'button';
+      remove.textContent = '×';
+      remove.setAttribute('aria-label', 'Видалити нотатку');
+      remove.onclick = () => {
+        if (writePersonalMemory(personalMemory.filter((_, i) => i !== index))) { refresh(); status.textContent = 'Нотатку видалено.'; }
+        else status.textContent = 'Не вдалося видалити нотатку.';
+      };
+      row.append(label, edit, remove);
+      items.append(row);
+    });
+    panel.querySelector('#memory-clear').disabled = personalMemory.length === 0;
+  }
+  panel.querySelector('#memory-form').onsubmit = event => {
+    event.preventDefault();
+    status.textContent = rememberFact(input.value);
+    if (status.textContent.startsWith('Зберегла')) input.value = '';
+    refresh();
+  };
+  panel.querySelector('#memory-clear').onclick = () => {
+    if (!window.confirm('Видалити всі особисті нотатки з цього пристрою?')) return;
+    if (writePersonalMemory([])) { refresh(); status.textContent = 'Пам’ять очищено.'; }
+    else status.textContent = 'Не вдалося очистити пам’ять.';
+  };
+  refresh();
+}
 let active = 'home';
 const welcomeMessage = {role:'nova', text:'Я NOVA. Опиши ідею — я допоможу перетворити її на щось незабутнє.'};
 const legacyMessages = store.get('nova-messages', [welcomeMessage]);
@@ -350,13 +421,18 @@ async function askNOVA(text) {
   const timeout=setTimeout(()=>controller.abort(),voiceConversationMode?45000:90000);
   let reply=null;
   try {
+    const command = memoryCommand(text);
+    if (command) {
+      messages.push({role:'nova',text:rememberFact(command.value)});
+      return;
+    }
     const history=(voiceConversationMode?messages.slice(-8):messages)
       .filter((m,i,items)=>!(i===0&&m.role==='nova')&&!(i===items.length-1&&m.role==='user'&&m.text===text))
       .map(m=>({role:m.role==='nova'?'assistant':'user',content:m.text}));
     const result=await fetch(`${import.meta.env.BASE_URL}api/chat`,{
       method:'POST',
       headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({messages:[...history,{role:'user',content:text}],voiceMode:voiceConversationMode,persona:activeCharacter,adultTone:Boolean(adult&&adultTone),styleMemory:adult&&adultTone&&adultLearning?adultVocabulary:undefined}),
+      body:JSON.stringify({messages:[...history,{role:'user',content:text}],voiceMode:voiceConversationMode,personalMemory,persona:activeCharacter,adultTone:Boolean(adult&&adultTone),styleMemory:adult&&adultTone&&adultLearning?adultVocabulary:undefined}),
       signal:controller.signal
     });
 
@@ -624,6 +700,7 @@ function installAdultCreativeControls(){
 }
 
 function bind(){
+  installPersonalMemory();
   document.querySelectorAll('.download-image').forEach(button=>button.addEventListener('click',downloadGeneratedImage));
   installVideoMotionControls();
   installImageComposer();
