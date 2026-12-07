@@ -30,3 +30,23 @@ if(await exists(join(destination,'version.txt'))&&
   console.log('Prepared local PDF.js '+version);
  }finally{await rm(temp,{recursive:true,force:true});}
 }
+
+const writerVersion='0.3.16';
+const writer=join(destination,'writer');
+if(!(await exists(join(writer,'version.txt'))&&
+ (await readFile(join(writer,'version.txt'),'utf8')).trim()===writerVersion&&
+ await exists(join(writer,'pdfmake.min.js'))&&await exists(join(writer,'vfs_fonts.js')))){
+ const temp=await mkdtemp(join(tmpdir(),'nova-pdf-writer-'));
+ try{
+  const raw=execFileSync(process.execPath,[process.env.npm_execpath,'pack','pdfmake@'+writerVersion,'--ignore-scripts','--json','--pack-destination',temp],{encoding:'utf8',timeout:180000});
+  const info=JSON.parse(raw)[0];
+  if(info.name!=='pdfmake'||info.version!==writerVersion||info.filename!=='pdfmake-'+writerVersion+'.tgz')throw Error('Unexpected pdfmake package');
+  execFileSync('tar',['-xzf',join(temp,info.filename),'-C',temp],{timeout:60000});
+  const source=join(temp,'package');
+  await rm(writer,{recursive:true,force:true});await mkdir(writer,{recursive:true});
+  for(const name of ['pdfmake.min.js','vfs_fonts.js'])await cp(join(source,'build',name),join(writer,name));
+  for(const name of ['LICENSE','LICENSE.txt','LICENSE.md','LICENSES','fonts'])if(await exists(join(source,name)))await cp(join(source,name),join(writer,name),{recursive:true});
+  await writeFile(join(writer,'version.txt'),writerVersion+'\n');
+  console.log('Prepared local PDF writer '+writerVersion);
+ }finally{await rm(temp,{recursive:true,force:true});}
+}
