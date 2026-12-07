@@ -84,6 +84,14 @@ VITE_SUPABASE_PUBLISHABLE_KEY=<publishable-key>
 
 The publishable key is designed for browser use; never put a Supabase service-role key in frontend variables.
 
+### Optional cloud memory backups
+
+To enable the new **Хмарна пам’ять NOVA ID** panel, apply [the personal-memory migration](supabase/migrations/20261207_personal_memory.sql) in the existing Supabase project's SQL Editor. The migration adds a separate owner-only table with row-level security. No additional paid service or secret key is required in the client. Existing library records are unaffected.
+
+In chat, open Інструменти → Особиста пам’ять → Хмарна пам’ять NOVA ID. Sign in, check the account and the latest cloud copy, then explicitly save, merge, restore or delete the copy. Saves compare revisions to avoid accidentally overwriting a newer backup. Exact restore replaces local notes only after confirmation; merge preserves existing notes. No automatic uploads occur. The device-local memory is not partitioned by account yet. Do not transfer somebody else's local notes. Backups contain personal notes, not chats, profile, media or attachments; they are not end-to-end encrypted. The credential filter is not a substitute for avoiding sensitive data.
+
+Before enabling in production, test the migration with two separate accounts and confirm each can read/write only its own row. The mocked tests do not verify live database policies. If the migration or Supabase configuration is missing, local memory continues working.
+
 ## CI and static previews
 
 GitHub Actions verifies tests and the Vite build on every push to `main`. Cloudflare Pages performs the production deployment; its Pages Functions are required for the AI endpoints. A static host such as GitHub Pages cannot execute `functions/api/`.
