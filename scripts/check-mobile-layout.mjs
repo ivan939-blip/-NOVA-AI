@@ -98,12 +98,13 @@ try {
       await returningContext.close();
     }
 
-    // Image Studio is intentionally prompt-only; no manual advanced controls.
+    // Image Studio retains the prompt and separate AI/local photo entry points.
     await page.locator('.nova-assistant-tile[data-go="image"]').click();
     await page.locator('.nova-image-studio').waitFor();
     assert.equal(await page.locator('#image-advanced,#image-composer,#nova-director,#image-seed').count(),0,'Advanced controls must be removed, not hidden');
     assert.ok(await page.locator('#image-prompt').isVisible());
-    assert.ok(await page.locator('.image-picker').isVisible());
+    assert.ok(await page.locator('.nova-image-studio label:has(#image-reference-file)').isVisible(),'AI reference picker must be visible');
+    assert.ok(await page.locator('.nova-image-studio label:has(#local-photo-file)').isVisible(),'Local editor picker must be visible');
     assert.ok(await page.locator('#generate-image').isVisible());
     await page.locator('#image-prompt').fill('Гірський пейзаж на світанку');
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'Image Studio must not overflow horizontally');
@@ -114,6 +115,19 @@ try {
         await page.locator('.generated-image img').evaluate(el=>el.decode());
       };
       const mockImage=await page.evaluate(()=>{const canvas=document.createElement('canvas');canvas.width=16;canvas.height=16;return canvas.toDataURL('image/png');});
+      // Exercise the local editor in a real mobile browser without any AI request.
+      await page.locator('#local-photo-file').setInputFiles({name:'local.png',mimeType:'image/png',buffer:Buffer.from(mockImage.split(',')[1],'base64')});
+      const editor=page.locator('.nova-local-photo-editor[open]');
+      await editor.waitFor();
+      assert.ok(await editor.locator('canvas').isVisible());
+      await editor.locator('[data-rotate]').click();
+      await editor.locator('[data-crop]').selectOption('9:16');
+      await editor.locator('[data-undo]').click();
+      assert.equal(await editor.locator('[data-crop]').inputValue(),'original');
+      await editor.locator('[data-before]').click();
+      assert.equal(await editor.locator('[data-before]').getAttribute('aria-pressed'),'true');
+      await editor.locator('[data-close]').click();
+      await editor.waitFor({state:'detached'});
       const imageRequests=[];
       await page.evaluate(source=>{
         window.__puterTest={remaining:1000000,calls:[]};
