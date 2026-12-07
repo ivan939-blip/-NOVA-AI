@@ -4,7 +4,7 @@ import { researchWeb, webResearchPrompt } from '../../src/web-research.js';
 import { documentPrompt, researchWikipedia, researchPrompt } from '../../src/assistant-tools.js';
 import { songPackageRequested, SONG_PACKAGE_INSTRUCTION, parseSongPackage, formatSongPackage } from '../../src/song-package.js';
 
-import { chooseModels, quickGreeting, REASONING_MODEL } from '../../src/assistant-routing.js';
+import { chooseModels, quickGreeting, REASONING_MODEL, GENERAL_MODEL } from '../../src/assistant-routing.js';
 import { quickMath } from '../../src/quick-math.js';
 import { profilePrompt } from '../../src/personal-profile.js';
 import { characterDescription } from '../../src/character-identity.js';
@@ -104,7 +104,8 @@ export async function onRequestPost({ request, env }) {
         messages: modelMessages,
         max_tokens: voiceMode ? 160 : 4096,
         temperature: songPackage ? 0.7 : 0.45,
-        stream: streamModel
+        stream: streamModel,
+        ...(model===GENERAL_MODEL&&!body.attachment&&!songPackage?{chat_template_kwargs:{enable_thinking:false}}:{})
       });
       let timer;
       const result = await Promise.race([run, new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('MODEL_TIMEOUT')), voiceMode ? 18000 : 38000); })]).finally(() => clearTimeout(timer));
@@ -113,7 +114,7 @@ export async function onRequestPost({ request, env }) {
           headers: { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', 'X-Accel-Buffering': 'no' }
         });
       }
-      const candidates = [result?.response, result?.choices?.[0]?.message?.content, result?.result?.response, result?.result?.choices?.[0]?.message?.content];
+      const candidates = [result?.answer,result?.result?.answer,result?.response, result?.choices?.[0]?.message?.content, result?.result?.response, result?.result?.choices?.[0]?.message?.content];
       const answer = candidates.map(raw => Array.isArray(raw) ? raw.map(part => typeof part === 'string' ? part : part?.type === 'text' && typeof part.text === 'string' ? part.text : '').join('').trim() : typeof raw === 'string' ? raw.trim() : '').find(Boolean) || '';
       const finish = result?.choices?.[0]?.finish_reason ?? result?.result?.choices?.[0]?.finish_reason ?? result?.finish_reason ?? result?.result?.finish_reason;
       const truncated = ['length','max_tokens','max_output_tokens'].includes(finish);
@@ -128,6 +129,7 @@ export async function onRequestPost({ request, env }) {
       failures.push({ model, reason: 'EMPTY_RESPONSE' });
     } catch (error) {
       lastError = error;
+      if(Number(error?.status??error?.statusCode)===429||/\b(?:429|3040|3036)\b/.test(String(error?.message||'')))return json({error:'Квота або пропускна здатність Cloudflare AI вичерпана. Спробуй пізніше.',code:'AI_RATE_LIMIT'},429);
       const reason = error?.message === 'MODEL_TIMEOUT' ? 'TIMEOUT' : (error?.status === 429 ? 'RATE_LIMIT' : (error?.status === 403 ? 'ACCESS_DENIED' : 'MODEL_ERROR'));
       failures.push({ model, reason });
       console.error('NOVA AI model failed', { model, reason, status: error?.status ?? null, code: error?.code ?? null });
