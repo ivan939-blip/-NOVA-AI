@@ -381,3 +381,5 @@
 .nova-refined-chat .nova-inline-voice span{font-size:10px;line-height:1.2;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#d8b7ed}
 .nova-refined-chat .nova-inline-voice button{flex:0 0 32px;width:32px;height:32px;min-height:0;padding:0;border:1px solid #9569bd;border-radius:8px;color:#f3dcff;background:#39264e;font-size:12px;line-height:1}
 .nova-refined-chat .nova-inline-voice button[hidden]{display:none!important}
+
+.nova-chat-photo-preview{display:block;max-width:100%;max-height:116px;object-fit:contain;border-radius:10px;border:1px solid #9165b675}.nova-chat-photo-preview[hidden]{display:none!important}
