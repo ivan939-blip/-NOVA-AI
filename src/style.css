@@ -394,3 +394,6 @@
 .nova-chat-settings-dialog #nova-done-chat-settings{margin-top:12px;width:100%}
 .nova-chat-pending{font-size:11px;color:#cbb1de;line-height:1.3;margin:0;padding:0 8px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .nova-chat-pending[hidden]{display:none!important}
+
+/* Compact Image Studio; scoped to the generator, not the home screen. */
+.nova-image-studio .page-head{margin:0 0 14px}.nova-image-studio .page-head h2{font-size:26px}.nova-image-studio #image-prompt{min-height:112px;margin-bottom:12px}.nova-image-studio .image-picker{margin-bottom:5px}.nova-image-studio .image-reference-help{margin:5px 0 10px}.image-advanced{margin:12px 0;border:1px solid #513066;border-radius:12px;padding:0 12px;background:#130a1d;min-width:0}.image-advanced>summary{padding:13px 0;cursor:pointer;color:#e9cdf9;font-size:13px;font-weight:600}.image-advanced .image-composer{margin:0 0 12px;padding:0;border:0;background:transparent}.image-advanced .image-composer-grid>label{min-width:0}.image-advanced .image-composer input{min-width:0;max-width:100%}.image-advanced #clear-image-builder{margin:10px 0 0}.image-advanced .nova-director{margin:10px 0}.image-advanced .chips{flex-wrap:wrap}.nova-image-studio #generate-image{margin-top:4px;min-height:48px}
