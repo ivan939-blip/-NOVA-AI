@@ -19,3 +19,21 @@ export function applyPromptTool(prompt,id){
  if(result.length>1800)throw Error('Опис завеликий. Скороти його перед додаванням шаблону.');
  return result;
 }
+
+export const VARIATION_PRESETS=Object.freeze([
+ {id:'repeat',label:'Ще один варіант',text:''},
+ {id:'composition',label:'Інша композиція',text:'Варіація: зміни ракурс і композицію, зберігши основний сюжет та задані написи.'},
+ {id:'lighting',label:'Інше освітлення',text:'Варіація: запропонуй інше виразне освітлення, зберігши сюжет, композицію та задані написи.'},
+ {id:'details',label:'Інші деталі',text:'Варіація: зміни другорядні художні деталі, не змінюючи основний сюжет, персонажів та задані написи.'}
+].map(Object.freeze));
+export function variationPrompt(prompt,id){
+ const original=String(prompt||'').trim();
+ const preset=VARIATION_PRESETS.find(p=>p.id===id);
+ if(!original||!preset)throw Error('Немає опису або невідомий варіант.');
+ // Replace only our own previously generated prefix, not arbitrary user text.
+ let base=original;
+ if(id!=='repeat')for(const p of VARIATION_PRESETS){if(p.text&&base.startsWith(p.text+'\n\n')){base=base.slice(p.text.length+2);break;}}
+ const result=id==='repeat'?original:preset.text+'\n\n'+base;
+ if(result.length>1800)throw Error('Опис завеликий. Скороти його перед створенням варіанта.');
+ return result;
+}

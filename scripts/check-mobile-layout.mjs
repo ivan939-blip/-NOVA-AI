@@ -172,6 +172,13 @@ try {
       assert.ok(await page.locator('#save-image-concept').isVisible());
       assert.match(await page.locator('#image-autosave-status').innerText(),/Автоматично збережено/);
       assert.ok(await page.locator('#save-image-concept').isDisabled());
+      await page.locator('.generated-image .nova-prompt-tools summary').click();
+      await page.locator('[data-image-variation="lighting"]').click();
+      assert.match(await page.locator('#image-prompt').inputValue(),/Варіація:.*освітлення/);
+      assert.ok((await page.locator('#image-prompt').inputValue()).endsWith('Квадратна обкладинка 3 на 3 Dark Angel Dark'));
+      assert.equal(await page.evaluate(()=>window.__puterTest.calls.length),1,'Preparing a variation must not spend quota');
+      await page.locator('#image-prompt').fill('Квадратна обкладинка 3 на 3 Dark Angel Dark');
+
       const galleryPage=await context.newPage();
       await galleryPage.route('**/*', route => new URL(route.request().url()).origin === url ? route.continue() : route.abort());
       await galleryPage.goto(url,{waitUntil:'domcontentloaded'});
