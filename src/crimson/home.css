@@ -1,0 +1,171 @@
+/* Artwork isolated from the approved Crimson Eclipse sketch. */
+.app-shell:has(.nova-assistant-home) .nova-assistant-home {
+  background: #0a0608;
+}
+
+.nova-assistant-home .nova-home-header {
+  padding-block: 0 4px;
+}
+
+.nova-home-brand img {
+  display: block;
+  width: min(100%, 460px);
+  height: auto;
+  margin: auto;
+  mix-blend-mode: screen;
+}
+
+.nova-home-brand small {
+  color: #f7e8e7;
+  letter-spacing: .14em;
+}
+
+.nova-home-brand::after {
+  content: '';
+  display: block;
+  height: 2px;
+  width: 67%;
+  margin: 5px auto 0;
+  background: linear-gradient(90deg, transparent, #ff292e, #ffb5ac, #ff292e, transparent);
+  box-shadow: 0 0 9px #ff293b;
+}
+
+.nova-assistant-home .nova-home-portrait {
+  aspect-ratio: 1152 / 513;
+  background: #13090d;
+}
+
+.nova-assistant-home .nova-home-portrait img {
+  object-position: center;
+}
+
+.nova-assistant-home .nova-home-portrait .nova-custom-portrait {
+  object-position: center top;
+}
+
+.nova-assistant-home .nova-portrait-shade {
+  background: linear-gradient(0deg, #10050899, transparent 18%);
+}
+
+.nova-assistant-home .nova-ask-panel {
+  isolation: isolate;
+  background:
+    linear-gradient(90deg, #12070c 0%, #12070c 45%, #12070c00 93%) padding-box,
+    url('./prompt.webp') right top / 49% auto no-repeat padding-box,
+    linear-gradient(#12070c, #12070c) padding-box,
+    linear-gradient(155deg, #ffe5cd, #9a4546 22%, #ff9f91 40%, #951722 60%, #ff483c 84%, #ffe5cd) border-box;
+}
+
+.nova-ask-heading img {
+  flex: none;
+  width: clamp(34px, 7vw, 58px);
+  height: auto;
+  mix-blend-mode: screen;
+  mask-image: radial-gradient(ellipse, #000 45%, transparent 72%);
+}
+
+.nova-assistant-tile[data-go="chat"] { --tile-art: url('./chat.webp'); }
+.nova-assistant-tile[data-go="image"] { --tile-art: url('./image.webp'); }
+.nova-assistant-tile[data-go="characters"] { --tile-art: url('./characters.webp'); }
+.nova-assistant-tile[data-go="library"] { --tile-art: url('./library.webp'); }
+.nova-assistant-tile[data-go="adult"] { --tile-art: url('./adult.webp'); }
+.nova-assistant-tile[data-go="work"] { --tile-art: url('./work.webp'); }
+
+.nova-assistant-home .nova-assistant-grid .nova-assistant-tile {
+  position: relative;
+  isolation: isolate;
+  background:
+    linear-gradient(90deg, #260e18 0%, #100609 52%, #10060988 73%, #10060911) padding-box,
+    var(--tile-art) right center / auto 120% no-repeat padding-box,
+    linear-gradient(#170a10, #170a10) padding-box,
+    linear-gradient(150deg, #ffe6dd, #5d232b 24%, #b96569 45%, #66121c 65%, #ff443d 88%, #ffbbb1) border-box;
+  box-shadow: inset 0 1px 2px #ffc3bb8c, inset 0 -2px 6px #ff273e89, 0 2px 8px #9f0e2e70;
+}
+
+.nova-tile-copy {
+  text-shadow: 0 1px 4px #050103, 0 1px 7px #050103;
+}
+
+.nova-assistant-home .nova-ask-panel::after,
+.nova-assistant-home .nova-assistant-tile::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: linear-gradient(112deg, transparent 40%, #ff5d5833 47%, #ffbfc05e 49%, transparent 55%);
+  background-size: 270% 100%;
+  animation: crimson-shimmer 10s ease-in-out infinite;
+}
+
+.nova-assistant-tile:nth-child(even)::after {
+  animation-delay: -3s;
+}
+
+@keyframes crimson-shimmer {
+  0%, 18% { background-position: 100% 0; opacity: 0; }
+  30% { opacity: .72; }
+  55%, 100% { background-position: 0 0; opacity: 0; }
+}
+
+.app-shell:has(.nova-assistant-home) > nav {
+  isolation: isolate;
+  border: 0;
+  border-radius: 32px;
+  background: radial-gradient(ellipse at 50% 110%, #43141b, #0e0609 66%);
+  box-shadow: 0 0 13px #ad142c50;
+}
+
+.app-shell:has(.nova-assistant-home) > nav::before {
+  content: '';
+  position: absolute;
+  inset: -3px 0;
+  z-index: -1;
+  pointer-events: none;
+  border: solid transparent;
+  border-width: 13px 27px 18px;
+  border-image: url('./nav-frame.webp') 31 87 56 stretch;
+}
+
+.app-shell:has(.nova-assistant-home) > nav .nav-item.active {
+  background: radial-gradient(ellipse at 50% 105%, #ba1d35a0, transparent 68%);
+}
+
+@media (max-width: 599px) {
+  .nova-assistant-home .nova-home-portrait {
+    min-height: calc(100vw * .4453);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nova-assistant-home .nova-ask-panel::after,
+  .nova-assistant-home .nova-assistant-tile::after {
+    animation: none;
+    opacity: 0;
+  }
+}
+
+#nova-home-portrait-picker {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+#nova-home-portrait-picker:focus-visible {
+  outline-offset: -4px;
+}
+
+@media (max-width: 599px) and (min-height: 640px) {
+  .nova-assistant-home .nova-home-portrait {
+    max-height: 56vw;
+  }
+
+  .nova-assistant-home .nova-assistant-grid {
+    flex: 1 0 auto;
+  }
+}

@@ -44,6 +44,34 @@ try {
       await tile.click({trial:true,timeout:3000});
     }
 
+    if (width === 393) {
+      const artwork = await page.evaluate(async () => {
+        const portrait = document.querySelector('.nova-home-portrait img');
+        const logo = document.querySelector('.nova-home-brand img');
+        await Promise.all([portrait.decode(), logo.decode()]);
+        const tiles = [...document.querySelectorAll('.nova-assistant-tile')];
+        return {
+          portrait: portrait.currentSrc,
+          filter: getComputedStyle(portrait).filter,
+          logo: logo.currentSrc,
+          tileArt: tiles.map(tile => getComputedStyle(tile).getPropertyValue('--tile-art').trim()),
+          shimmer: getComputedStyle(tiles[0], '::after').animationName,
+          navFrame: getComputedStyle(document.querySelector('.app-shell > nav'), '::before').borderImageSource,
+        };
+      });
+      assert.match(artwork.portrait, /heroine-[^/]+\.webp$/);
+      assert.equal(artwork.filter, 'none');
+      assert.match(artwork.logo, /winged-logo-[^/]+\.webp$/);
+      assert.ok(artwork.tileArt.every(value => value.startsWith('url(')));
+      assert.equal(new Set(artwork.tileArt).size, 6);
+      assert.match(artwork.navFrame, /nav-frame-[^/]+\.webp/);
+      assert.equal(artwork.shimmer, 'crimson-shimmer');
+      await page.emulateMedia({reducedMotion: 'reduce'});
+      assert.equal(await page.locator('.nova-assistant-tile').first().evaluate(tile =>
+        getComputedStyle(tile, '::after').animationName), 'none');
+      await page.emulateMedia({reducedMotion: 'no-preference'});
+    }
+
     // Image Studio is intentionally prompt-only; no manual advanced controls.
     await page.locator('.nova-assistant-tile[data-go="image"]').click();
     await page.locator('.nova-image-studio').waitFor();
