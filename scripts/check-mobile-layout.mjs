@@ -79,7 +79,11 @@ try {
     await page.locator('#clear-image-builder').click();
     assert.equal(await page.locator('[data-image-builder="subject"]').inputValue(),'');
     await page.locator('#image-advanced > summary').click();
-    await page.locator('.app-shell > nav').getByRole('button',{name:'Головна',exact:true}).click();
+    // Image Studio uses the generic navigation, whose icon contributes to the accessible name.
+    const imageHomeButton=page.locator('.app-shell > nav button[data-go="home"]');
+    assert.equal(await imageHomeButton.count(),1,'Image Studio must have a single home navigation button');
+    assert.equal(await imageHomeButton.locator('small').innerText(),'Головна');
+    await imageHomeButton.click();
     await page.locator('.nova-assistant-home').waitFor();
 
     // Check the chat with an isolated mock API (no production traffic).
