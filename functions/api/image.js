@@ -215,12 +215,13 @@ export async function onRequestPost({ request, env }) {
   const brief = prepareImageBrief(prompt, { allowTitle: !adultMode, hasReference: Boolean(reference), selectedRatio: body.aspectRatio });
   const focusInstruction = NOVA_FOCUS[novaFocus] || '';
   const artStyle = adultMode ? '' : studioStyle(body.artStyle);
+  const premiumCover = body.cloudMode === 'professional' && brief.poster && !reference && !adultMode && !requestedAdultContent;
   const preserveFace = body.preserveFace === true;
   const strictPrompt = body.strictPrompt !== false;
   const seed = validSeed(body.seed);
   if (!env.AI) return json({ error: 'AI-ядро не підключене.', code: 'AI_BINDING_MISSING' }, 503);
   try {
-    const artPlan = body.smartArt === true && brief.poster && !reference && !adultMode && !requestedAdultContent ? await planCoverArt(env.AI, brief) : '';
+    const artPlan = body.smartArt === true && premiumCover ? await planCoverArt(env.AI, brief) : '';
     let result; let seedApplied = true; let imageModel = reference ? 'FLUX.2 klein 4B' : 'FLUX.1 Schnell';
     const dimensions = ({'1:1':[1024,1024],'16:9':[1152,648],'9:16':[648,1152]})[brief.aspectRatio];
     if (reference) {
@@ -241,7 +242,7 @@ export async function onRequestPost({ request, env }) {
       const modelPrompt = [brief.scene, artStyle, artPlan, brief.creativeSubject, focusInstruction, brief.composition, brief.style, brief.artDirection, brief.lettering, humanSubjectInstruction, adultInstruction, priorityInstruction, strictPrompt ? STRICT_PROMPT_SUFFIX : '', novaDirection].filter(Boolean).join('\n\n');
       // Cover artwork uses the documented Lucid Origin native size and guidance schema.
       // Never retry quota, billing or safety failures with another model.
-      if (brief.poster && !adultMode && !requestedAdultContent) {
+      if (premiumCover) {
         imageModel = 'Leonardo Lucid Origin';
         try {
           result = await env.AI.run('@cf/leonardo/lucid-origin', {
@@ -289,7 +290,7 @@ export async function onRequestPost({ request, env }) {
     const providerCode = candidates.find(n=>known.has(n))||null;
     const safety = /safety|moderation|content.policy|content.filter/i.test(detail);
     let code='IMAGE_GENERATION_FAILED', message='Workers AI не створив зображення. Перевір журнал помилок Cloudflare.';
-    if(safety){code='IMAGE_CONTENT_REJECTED';message='Модель відхилила опис за правилами контенту.';}
+    if(safety){code=requestedAdultContent?'ADULT_CONTENT_RESTRICTED':'IMAGE_CONTENT_REJECTED';message='Workers AI модель відхилила опис за правилами контенту.';}
     else if([3036,4006].includes(providerCode)||/daily free allocation|quota exceeded|neurons? per day/i.test(detail)){code='IMAGE_DAILY_QUOTA';message='Вичерпано добову квоту Cloudflare. За правилами сервісу вона оновлюється о 00:00 UTC.';}
     else if(providerCode===3040||/out of capacity|capacity temporarily exceeded|rate.limit/i.test(detail)){code='IMAGE_CAPACITY';message='Cloudflare тимчасово перевантажений або обмежив частоту запитів. Повтори пізніше.';}
     else if(providerCode===5035||/requires workers paid|paid plan required/i.test(detail)){code='IMAGE_PAID_MODEL';message='Ця модель потребує платного тарифу Cloudflare. Не підключай оплату, якщо користуєшся лише безкоштовним режимом.';}

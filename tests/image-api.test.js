@@ -286,7 +286,7 @@ test('recognizes explicit horizontal ratio and music cover default', async () =>
 
 
 test('professional cover uses Lucid Origin native square dimensions and seed', async () => {
-  const res=await post(JSON.stringify({prompt:'Готична обкладинка 3 на 3, додай текст Dark Angel Dark',seed:73}),{AI:{run:async (model,options)=>{
+  const res=await post(JSON.stringify({prompt:'Готична обкладинка 3 на 3, додай текст Dark Angel Dark',seed:73,cloudMode:'professional'}),{AI:{run:async (model,options)=>{
     assert.equal(model,'@cf/leonardo/lucid-origin');
     assert.equal(options.width,1024);assert.equal(options.height,1024);
     assert.equal(options.seed,73);assert.equal(options.steps,24);
@@ -298,7 +298,7 @@ test('professional cover uses Lucid Origin native square dimensions and seed', a
 
 test('cover fallback is limited to model availability and is disclosed', async () => {
   const calls=[];
-  const res=await post(JSON.stringify({prompt:'cyberpunk poster with text Night'}),{AI:{run:async (model)=>{
+  const res=await post(JSON.stringify({prompt:'cyberpunk poster with text Night',cloudMode:'professional'}),{AI:{run:async (model)=>{
     calls.push(model);if(calls.length===1)throw Error('No such model');
     return {image:PNG_BASE64};
   }}});
@@ -308,7 +308,7 @@ test('cover fallback is limited to model availability and is disclosed', async (
 test('does not fall back when cover model rejects safety or quota', async () => {
   for(const message of ['model safety rejection','quota exceeded']){
     let calls=0;
-    const res=await post(JSON.stringify({prompt:'gothic poster with text Night'}),{AI:{run:async()=>{calls++;throw Error(message);}}});
+    const res=await post(JSON.stringify({prompt:'gothic poster with text Night',cloudMode:'professional'}),{AI:{run:async()=>{calls++;throw Error(message);}}});
     assert.equal(res.status,502);assert.equal(calls,1);
   }
 });
@@ -326,7 +326,7 @@ test('removes natural language location phrase but preserves title spelling', as
 });
 test('art planner expands the actual title and preserves exact overlay separately', async () => {
   const calls=[];
-  const res=await post(JSON.stringify({prompt:'Готична обкладинка 3:3 додай текст на картинку «Вовк Одинак»',smartArt:true}),{AI:{run:async (model,options)=>{
+  const res=await post(JSON.stringify({prompt:'Готична обкладинка 3:3 додай текст на картинку «Вовк Одинак»',smartArt:true,cloudMode:'professional'}),{AI:{run:async (model,options)=>{
     calls.push(model);
     if(calls.length===1){
       assert.equal(model,'@cf/zai-org/glm-4.7-flash');
@@ -341,7 +341,7 @@ test('art planner expands the actual title and preserves exact overlay separatel
 });
 test('unavailable planner falls back to the local brief, not a fake AI plan', async () => {
   let calls=0;
-  const res=await post(JSON.stringify({prompt:'Готична обкладинка, напиши Dark Angel Dark',smartArt:true}),{AI:{run:async (_model,options)=>{
+  const res=await post(JSON.stringify({prompt:'Готична обкладинка, напиши Dark Angel Dark',smartArt:true,cloudMode:'professional'}),{AI:{run:async (_model,options)=>{
     if(++calls===1)throw Error('model unavailable');
     assert.match(options.prompt,/black feathered wings/);return {image:PNG_BASE64};
   }}});
@@ -352,7 +352,7 @@ test('unavailable planner falls back to the local brief, not a fake AI plan', as
 test('recognizes the exact screenshot request with з текстом and uses smart cover rendering', async () => {
   const calls=[];
   const prompt='Створи картинку 3 на 3 в стилі кіберпанк готівки та індустріал Денс з текстом Dark Angel Dark';
-  const res=await post(JSON.stringify({prompt,smartArt:true}),{AI:{run:async (model,options)=>{
+  const res=await post(JSON.stringify({prompt,smartArt:true,cloudMode:'professional'}),{AI:{run:async (model,options)=>{
     calls.push(model);
     if(calls.length===1){
       assert.equal(model,'@cf/zai-org/glm-4.7-flash');
@@ -383,14 +383,14 @@ test('accepts common Ukrainian title wording and exact case', async () => {
   }
 });
 test('square industrial dance artwork uses cover model even without title', async () => {
-  const res=await post(JSON.stringify({prompt:'Кіберпанк індустріал денс 3 на 3'}),{AI:{run:async(model)=>{
+  const res=await post(JSON.stringify({prompt:'Кіберпанк індустріал денс 3 на 3',cloudMode:'professional'}),{AI:{run:async(model)=>{
     assert.equal(model,'@cf/leonardo/lucid-origin');return {image:PNG_BASE64};
   }}});
   const data=await res.json();assert.equal(res.status,200);assert.equal(data.poster,true);assert.equal(data.title,'');
 });
 
 test('manual ratio overrides prompt and sets native cover dimensions',async()=>{
- const res=await post(JSON.stringify({prompt:'квадратна обкладинка',aspectRatio:'16:9'}),{AI:{run:async(model,options)=>{assert.equal(options.width,1152);assert.equal(options.height,648);assert.match(options.prompt,/Horizontal 16:9 composition/);return {image:PNG_BASE64};}}});
+ const res=await post(JSON.stringify({prompt:'квадратна обкладинка',aspectRatio:'16:9',cloudMode:'professional'}),{AI:{run:async(model,options)=>{assert.equal(options.width,1152);assert.equal(options.height,648);assert.match(options.prompt,/Horizontal 16:9 composition/);return {image:PNG_BASE64};}}});
  assert.equal(res.status,200);assert.equal((await res.json()).aspectRatio,'16:9');
 });
 
@@ -399,3 +399,5 @@ test('manual style reaches Cloudflare without replacing subject',async()=>{
 });
 
 test('distinguishes Cloudflare quota, capacity, account and paid model failures without leaking error text',async()=>{for(const [providerCode,code] of [[3036,'IMAGE_DAILY_QUOTA'],[3040,'IMAGE_CAPACITY'],[5018,'IMAGE_ACCOUNT_ACCESS'],[5035,'IMAGE_PAID_MODEL'],[5028,'IMAGE_MODEL_UNAVAILABLE']]){const res=await post(JSON.stringify({prompt:'moonlit garden'}),{AI:{run:async()=>{throw Object.assign(Error('private metadata'),{code:providerCode});}}});assert.equal(res.status,502);const body=await res.json();assert.equal(body.code,code);assert.equal(body.providerCode,providerCode);assert.doesNotMatch(JSON.stringify(body),/private metadata/);}});
+
+test('default economy cover calls only FLUX even when smartArt is requested',async()=>{const calls=[];const res=await post(JSON.stringify({prompt:'Готична обкладинка з текстом Dark Angel Dark',smartArt:true}),{AI:{run:async(model,options)=>{calls.push(model);assert.equal(options.steps,4);return {image:PNG_BASE64};}}});assert.equal(res.status,200);const body=await res.json();assert.deepEqual(calls,['@cf/black-forest-labs/flux-1-schnell']);assert.equal(body.artPlanApplied,false);assert.equal(body.title,'Dark Angel Dark');});

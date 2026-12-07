@@ -107,6 +107,7 @@ try {
     assert.ok(await page.locator('.nova-image-studio label:has(#local-photo-file)').isVisible(),'Local editor picker must be visible');
     assert.ok(await page.locator('#generate-image').isVisible());
     assert.equal(await page.locator('#studio-provider').inputValue(),'cloudflare','Default generation must not open Puter billing');
+    assert.equal(await page.locator('#studio-cloud-mode').inputValue(),'economy');
     await page.locator('#image-prompt').fill('Гірський пейзаж на світанку');
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'Image Studio must not overflow horizontally');
     if(width===393){
@@ -223,7 +224,8 @@ try {
       assert.equal(imageRequests[0].prompt,'Гірський пейзаж на світанку');
       assert.equal(imageRequests[0].novaFocus,'auto');
       assert.equal(imageRequests[0].strictPrompt,true);
-      assert.equal(imageRequests[0].smartArt,true);
+      assert.equal(imageRequests[0].smartArt,false);
+      assert.equal(imageRequests[0].cloudMode,'economy');
       assert.equal(await page.locator('#image-prompt').inputValue(),'Гірський пейзаж на світанку');
       await page.locator('#generate-image').click();
       await page.locator('#generate-cloud-image').waitFor();
