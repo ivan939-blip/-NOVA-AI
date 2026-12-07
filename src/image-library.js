@@ -30,3 +30,9 @@ export const imageLibrary={
  put:record=>run('readwrite',s=>s.put(record)),
  remove:id=>run('readwrite',s=>s.delete(id))
 };
+
+export function filterImageRecords(records,{query='',favorites=false,sort='newest',format='all'}={}){
+ const needle=String(query).trim().toLocaleLowerCase('uk-UA');
+ const result=records.filter(r=>(!favorites||r.favorite===true)&&(format==='all'||r.blob?.type===format)&&(!needle||[r.text,r.model].some(v=>String(v||'').toLocaleLowerCase('uk-UA').includes(needle))));
+ return result.sort((a,b)=>sort==='oldest'?a.createdAt-b.createdAt:sort==='largest'?(b.blob?.size||0)-(a.blob?.size||0)||b.createdAt-a.createdAt:b.createdAt-a.createdAt);
+}
