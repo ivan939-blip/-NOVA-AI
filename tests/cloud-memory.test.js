@@ -23,7 +23,7 @@ function mockDb(owner='a'){
      if(row)return {data:null,error:{message:'duplicate'}};
      rows.set(id,structuredClone(values));return {data:structuredClone(values),error:null};
     }
-    if(!row||row.revision!==filters.revision)return {data:null,error:null};
+    if(!row||row.revision!==filters.revision||(filters.updated_at!==undefined&&row.updated_at!==filters.updated_at))return {data:null,error:null};
     if(action==='delete'){rows.delete(id);return {data:{user_id:id},error:null};}
     const next={...row,...values};rows.set(id,next);return {data:structuredClone(next),error:null};
    }
