@@ -262,6 +262,7 @@ try {
     await page.locator('.nova-chat-send').waitFor({state:'visible'});
     await page.waitForFunction(()=>!document.querySelector('.nova-chat-send')?.disabled);
     await page.locator('.app-shell > nav').getByRole('button',{name:'Головна',exact:true}).click();
+    await page.evaluate(data=>localStorage.setItem('nova-character-photo-LUNA',JSON.stringify(data)),'data:image/png;base64,'+png);
     await page.locator('.nova-assistant-tile[data-go="characters"]').click();
     assert.equal(await page.locator('.nova-character-card').count(),4);
     for(const name of ['NOVA','LUNA','NYX','VEX']){
@@ -279,6 +280,11 @@ try {
       assert.equal(await image.evaluate(img=>getComputedStyle(img).objectFit),'contain');
       await preview.getByRole('button',{name:'Закрити'}).click();
     }
+    const lunaToggle=page.locator('[data-character-photo-toggle="LUNA"]');
+    await lunaToggle.click();
+    await page.locator('.nova-character-card-art img[alt="LUNA"][src^="data:image/png;base64,"]').waitFor();
+    await lunaToggle.click();
+    await page.locator('.nova-character-card-art img[alt="LUNA"][src$="/characters/luna.jpg"]').waitFor();
     assert.match(await page.locator('.nova-character-card').filter({hasText:'LUNA'}).innerText(),/Suno/);
     const novaChatId=await page.evaluate(()=>JSON.parse(localStorage.getItem('nova-active-conversation')));
     await page.locator('[data-character-photo="LUNA"]').setInputFiles({name:'portrait.png',mimeType:'image/png',buffer:Buffer.from(png,'base64')});

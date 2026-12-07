@@ -1464,10 +1464,15 @@ function switchCharacter(persona){
 function bundledCharacterPhoto(name){
  return BUILTIN_NAMES.includes(name)?import.meta.env.BASE_URL+'characters/'+name.toLowerCase()+'.jpg':'';
 }
+const prefersSavedCharacterPhoto=name=>store.get('nova-use-saved-portrait-'+name,false);
 function characterPhoto(name){
- // The character illustration is independent of NOVA's approved home portrait.
- if(name==='NOVA')return bundledCharacterPhoto(name);
- return storedPortrait(name)||bundledCharacterPhoto(name);
+ const bundled=bundledCharacterPhoto(name);
+ if(name==='NOVA'||(bundled&&!prefersSavedCharacterPhoto(name)))return bundled;
+ return storedPortrait(name)||bundled;
+}
+async function saveCharacterPhotos(entries){
+ await savePortraits(entries);
+ for(const [name] of entries)if(name!=='NOVA'&&bundledCharacterPhoto(name))store.set('nova-use-saved-portrait-'+name,true);
 }
 function bundledPortraitClass(name,photo){
  return photo&&photo===bundledCharacterPhoto(name)?' bundled-character-'+name.toLowerCase():'';
@@ -1483,15 +1488,24 @@ function openCharacterPortrait(name){
 }
 function characterCardHTML(p,custom=false){
  const photo=characterPhoto(p.name),id=characterIdentity({name:p.name});
- return '<article class="nova-character-card"><div class="nova-character-card-art">'+(photo?'<img class="'+bundledPortraitClass(p.name,photo).trim()+'" src="'+esc(photo)+'" alt="'+esc(p.name)+'"/>':'<span style="background:'+esc(id.color)+'">'+esc(id.icon)+'</span>')+'</div><div class="nova-character-card-copy"><h3>'+esc(p.name)+'</h3><strong>'+esc(p.intro)+'</strong><p>'+esc(p.bio)+'</p><small>'+esc(p.skills)+'</small><button class="primary" '+(custom?'data-custom-character="'+esc(p.id)+'"':'data-character="'+esc(p.name)+'" data-intro="'+esc(p.intro)+'"')+'>Відкрити чат</button>'+(photo?'<button type="button" class="secondary" data-character-view="'+esc(p.name)+'">Переглянути портрет</button>':'')+(p.name!=='NOVA'?'<div class="nova-character-actions"><label class="secondary">Обрати фото<input hidden type="file" accept="image/jpeg,image/png,image/webp" data-character-photo="'+esc(p.name)+'"></label>'+(p.portraitPrompt?'<button type="button" class="secondary" data-character-generate="'+esc(p.name)+'">Створити портрет AI</button>':'')+(storedPortrait(p.name)?'<button type="button" class="secondary" data-character-reset="'+esc(p.name)+'">Повернути стандартний портрет</button>':'')+'</div>':'')+(custom?'<button class="secondary" data-delete-character="'+esc(p.id)+'">Видалити персонажа</button>':'')+'<p role="status" class="nova-character-status"></p></div></article>';
+ return '<article class="nova-character-card"><div class="nova-character-card-art">'+(photo?'<img class="'+bundledPortraitClass(p.name,photo).trim()+'" src="'+esc(photo)+'" alt="'+esc(p.name)+'"/>':'<span style="background:'+esc(id.color)+'">'+esc(id.icon)+'</span>')+'</div><div class="nova-character-card-copy"><h3>'+esc(p.name)+'</h3><strong>'+esc(p.intro)+'</strong><p>'+esc(p.bio)+'</p><small>'+esc(p.skills)+'</small><button class="primary" '+(custom?'data-custom-character="'+esc(p.id)+'"':'data-character="'+esc(p.name)+'" data-intro="'+esc(p.intro)+'"')+'>Відкрити чат</button>'+(photo?'<button type="button" class="secondary" data-character-view="'+esc(p.name)+'">Переглянути портрет</button>':'')+(p.name!=='NOVA'?'<div class="nova-character-actions"><label class="secondary">Обрати фото<input hidden type="file" accept="image/jpeg,image/png,image/webp" data-character-photo="'+esc(p.name)+'"></label>'+(p.portraitPrompt?'<button type="button" class="secondary" data-character-generate="'+esc(p.name)+'">Створити портрет AI</button>':'')+(storedPortrait(p.name)&&bundledCharacterPhoto(p.name)?'<button type="button" class="secondary" data-character-photo-toggle="'+esc(p.name)+'">'+(prefersSavedCharacterPhoto(p.name)?'Показати стандартний портрет':'Показати збережений портрет')+'</button>':storedPortrait(p.name)?'<button type="button" class="secondary" data-character-reset="'+esc(p.name)+'">Скинути портрет</button>':'')+'</div>':'')+(custom?'<button class="secondary" data-delete-character="'+esc(p.id)+'">Видалити персонажа</button>':'')+'<p role="status" class="nova-character-status"></p></div></article>';
 }
 function bindCharacterPortraits(){
  document.querySelectorAll('[data-character-view]').forEach(b=>b.onclick=()=>openCharacterPortrait(b.dataset.characterView));
- const save=async(name,file)=>{const photo=await compressWallpaper(file);await savePortraits([[name,photo]]);};
+ const save=async(name,file)=>{const photo=await compressWallpaper(file);await saveCharacterPhotos([[name,photo]]);};
  $('#export-portraits')?.addEventListener('click',async()=>{const backup=makePortraitBackup(BUILTIN_NAMES.map(name=>[name,storedPortrait(name)]));if(!Object.keys(backup.portraits).length){characterNotice='Немає власних портретів для копіювання.';render();return;}try{const file=new File([JSON.stringify(backup)],'NOVA-portraits.json',{type:'application/json'});if(window.NovaVoice&&navigator.canShare?.({files:[file]})&&navigator.share){await navigator.share({files:[file],title:'Резервна копія NOVA'});}else{const url=URL.createObjectURL(file);const link=document.createElement('a');link.href=url;link.download=file.name;link.click();setTimeout(()=>URL.revokeObjectURL(url),30000);}characterNotice='Копію підготовлено. Перевір збереження файлу NOVA-portraits.json.';}catch{characterNotice='Не вдалося експортувати копію. Спробуй у Chrome.';}render();});
- $('#import-portraits')?.addEventListener('change',async e=>{const file=e.target.files?.[0];if(!file||portraitBusy)return;portraitBusy=true;try{if(file.size>23000000)throw Error('Файл копії завеликий.');const entries=readPortraitBackup(JSON.parse(await file.text()));for(const [,data] of entries){const image=new Image();image.src=data;await image.decode();}if(!confirm('Відновити портрети: '+entries.map(([name])=>name).join(', ')+'? Інші персонажі залишаться без змін.'))return;await savePortraits(entries);characterNotice='Відновлено портретів: '+entries.length+'.';}catch(e){characterNotice=e.message||'Не вдалося відновити портрети.';}finally{portraitBusy=false;render();}});
+ $('#import-portraits')?.addEventListener('change',async e=>{const file=e.target.files?.[0];if(!file||portraitBusy)return;portraitBusy=true;try{if(file.size>23000000)throw Error('Файл копії завеликий.');const entries=readPortraitBackup(JSON.parse(await file.text()));for(const [,data] of entries){const image=new Image();image.src=data;await image.decode();}if(!confirm('Відновити портрети: '+entries.map(([name])=>name).join(', ')+'? Інші персонажі залишаться без змін.'))return;await saveCharacterPhotos(entries);characterNotice='Відновлено портретів: '+entries.length+'.';}catch(e){characterNotice=e.message||'Не вдалося відновити портрети.';}finally{portraitBusy=false;render();}});
  document.querySelectorAll('[data-character-photo]').forEach(input=>input.onchange=async()=>{const file=input.files?.[0];if(!file)return;const status=input.closest('article').querySelector('[role=status]');try{await save(input.dataset.characterPhoto,file);characterNotice='Портрет збережено на цьому пристрої.';render();}catch(e){status.textContent=e.message;}});
- document.querySelectorAll('[data-character-reset]').forEach(b=>b.onclick=async()=>{if(!confirm('Скинути портрет персонажа?'))return;try{await savePortraits([[b.dataset.characterReset,'']]);render();}catch{b.closest('article').querySelector('[role=status]').textContent='Не вдалося скинути портрет.';}});
+ document.querySelectorAll('[data-character-photo-toggle]').forEach(button=>button.onclick=()=>{
+  const name=button.dataset.characterPhotoToggle;
+  store.set('nova-use-saved-portrait-'+name,!prefersSavedCharacterPhoto(name));
+  render();
+ });
+ document.querySelectorAll('[data-character-reset]').forEach(button=>button.onclick=async()=>{
+  if(!confirm('Скинути портрет персонажа?'))return;
+  try{await savePortraits([[button.dataset.characterReset,'']]);render();}
+  catch{button.closest('article').querySelector('[role=status]').textContent='Не вдалося скинути портрет.';}
+ });
  document.querySelectorAll('[data-character-generate]').forEach(b=>b.onclick=async()=>{
   const name=b.dataset.characterGenerate,p=characterCard(name),status=b.closest('article').querySelector('[role=status]');
   if(!p?.portraitPrompt||b.disabled)return;

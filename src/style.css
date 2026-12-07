@@ -398,9 +398,7 @@
 
 /* Bundled character posters: keep faces readable in narrow cards and avatars.
    The full poster is available in a separate, uncropped preview. */
-.nova-character-card-art img.bundled-character-nova,.nova-character-card-art img.bundled-character-nyx,.nova-character-card-art img.bundled-character-vex{object-position:25% 25%}
-.nova-character-avatar.bundled-character-nova,.nova-character-avatar.bundled-character-nyx,.nova-character-avatar.bundled-character-vex,.nova-chat-portrait.bundled-character-nova{object-view-box:inset(0% 40% 40% 0%)}
-.nova-character-avatar.bundled-character-luna{object-view-box:inset(4% 10% 34% 10%)}
+.nova-character-card-art img[class*="bundled-character-"]{object-fit:contain;object-position:center}
 .nova-character-portrait-dialog{box-sizing:border-box;width:100%;height:100dvh;max-width:none;max-height:none;margin:0;padding:max(12px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left));border:0;background:#160e21;color:#f3e5ff;overflow:hidden}
 .nova-character-portrait-dialog[open]{display:grid;grid-template-rows:auto minmax(0,1fr) auto;gap:8px;justify-items:center}
 .nova-character-portrait-dialog h2{margin:0}
