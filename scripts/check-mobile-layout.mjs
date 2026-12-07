@@ -44,24 +44,14 @@ try {
       await tile.click({trial:true,timeout:3000});
     }
 
-    // Image Studio keeps one optional builder and makes the main action immediately available.
+    // Image Studio is intentionally prompt-only; no manual advanced controls.
     await page.locator('.nova-assistant-tile[data-go="image"]').click();
     await page.locator('.nova-image-studio').waitFor();
-    assert.equal(await page.locator('#image-composer').count(),1,'One image builder only');
-    assert.equal(await page.locator('[data-image-builder]').count(),5,'All optional builder fields preserved');
-    assert.equal(await page.locator('#image-advanced').evaluate(el=>el.open),false,'Advanced settings closed by default');
+    assert.equal(await page.locator('#image-advanced,#image-composer,#nova-director,#image-seed').count(),0,'Advanced controls must be removed, not hidden');
     assert.ok(await page.locator('#image-prompt').isVisible());
+    assert.ok(await page.locator('.image-picker').isVisible());
     assert.ok(await page.locator('#generate-image').isVisible());
-    assert.equal(await page.locator('#nova-director').isVisible(),false);
-    await page.locator('#image-advanced > summary').click();
-    await page.locator('[data-image-builder="subject"]').fill('Гірський пейзаж');
-    assert.ok(await page.locator('#nova-director').isVisible());
-    assert.ok(await page.locator('[data-nova-focus="auto"]').evaluate(el=>el.classList.contains('selected')),'Automatic composition is the default');
-    await page.locator('#image-prompt').fill('Світанок');
-    await page.locator('[data-nova-focus="world"]').click();
-    assert.equal(await page.locator('#image-advanced').evaluate(el=>el.open),true,'Advanced settings survive re-render');
-    assert.equal(await page.locator('[data-image-builder="subject"]').inputValue(),'Гірський пейзаж');
-    assert.equal(await page.locator('#image-prompt').inputValue(),'Світанок');
+    await page.locator('#image-prompt').fill('Гірський пейзаж на світанку');
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'Image Studio must not overflow horizontally');
     if(width===393){
       const mockImage=await page.evaluate(()=>{const canvas=document.createElement('canvas');canvas.width=16;canvas.height=16;return canvas.toDataURL('image/png');});
@@ -69,8 +59,11 @@ try {
       await page.route('**/api/image',route=>{imageRequests.push(route.request().postDataJSON());return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({image:mockImage,seedApplied:true})});});
       await page.locator('#generate-image').click();
       await page.locator('.generated-image img').waitFor();
-      assert.equal(imageRequests[0].prompt,'Main subject: Гірський пейзаж\nСвітанок');
-      assert.equal(await page.locator('#image-prompt').inputValue(),'Світанок');
+      assert.equal(imageRequests[0].prompt,'Гірський пейзаж на світанку');
+      assert.equal(imageRequests[0].novaFocus,'auto');
+      assert.equal(imageRequests[0].strictPrompt,true);
+      assert.equal(imageRequests[0].smartArt,true);
+      assert.equal(await page.locator('#image-prompt').inputValue(),'Гірський пейзаж на світанку');
       await page.locator('#generate-image').click();
       await page.locator('.generated-image img').waitFor();
       assert.equal(imageRequests[1].prompt,imageRequests[0].prompt,'Repeat must not duplicate builder text');
@@ -92,9 +85,6 @@ try {
       assert.ok(rendered.bright>500,'Exact-title overlay must visibly appear in final PNG');
       await page.unroute('**/api/image');
     }
-    await page.locator('#clear-image-builder').click();
-    assert.equal(await page.locator('[data-image-builder="subject"]').inputValue(),'');
-    await page.locator('#image-advanced > summary').click();
     // Image Studio uses the generic navigation, whose icon contributes to the accessible name.
     const imageHomeButton=page.locator('.app-shell > nav button[data-go="home"]');
     assert.equal(await imageHomeButton.count(),1,'Image Studio must have a single home navigation button');
