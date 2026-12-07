@@ -214,6 +214,25 @@ try {
     assert.ok(await page.evaluate(()=>window.__voiceTest.stops>0),'Leaving chat stops microphone');
     await page.evaluate(()=>window.dispatchEvent(new CustomEvent('nova-native-voice',{detail:{type:'recognition-result',value:'Запізніла фраза'}})));
     assert.equal(await page.evaluate(()=>window.__voiceTest.listens),2);
+
+    await page.locator('.nova-assistant-tile[data-go="chat"]').click();
+    const requests=[];
+    await page.route('**/api/chat',route=>{
+      const data=route.request().postDataJSON();requests.push(data);
+      return data.stream
+        ?route.fulfill({status:200,contentType:'text/event-stream',body:'data: [DONE]\n\n'})
+        :route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({answer:'Резервна відповідь.'})});
+    });
+    await page.locator('#chat-input').fill('750 доларів поділити на 4');
+    await page.locator('.nova-chat-send').click();
+    await page.locator('.message.nova .nova-answer-content').filter({hasText:'187,50 USD'}).waitFor();
+    assert.equal(requests.length,0,'Simple math must not use a network request');
+    const replies=await page.locator('.message.nova').count();
+    await page.locator('#chat-input').fill('Розкажи про океан');
+    await page.locator('.nova-chat-send').click();
+    await page.locator('.message.nova .nova-answer-content').filter({hasText:'Резервна відповідь.'}).waitFor();
+    assert.deepEqual(requests.map(r=>r.stream),[true,false]);
+    assert.equal(await page.locator('.message.nova').count(),replies+1,'Retry must not create a duplicate reply');
     await context.close();
   }
 } finally {
