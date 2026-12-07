@@ -88,6 +88,39 @@ public class MainActivity extends BridgeActivity {
     return result[0];
   }
   public class VoiceBridge {
+
+    @JavascriptInterface public String saveDocument(String kind,String encoded) {
+      if(Build.VERSION.SDK_INT<29)return "ANDROID_VERSION";
+      if(encoded==null||encoded.length()>4000000)return "INVALID_FILE";
+      String mime;
+      if("docx".equals(kind))mime="application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+      else if("xlsx".equals(kind))mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+      else return "INVALID_FORMAT";
+      Uri uri=null;
+      ContentResolver resolver=getContentResolver();
+      try {
+        byte[] bytes=Base64.decode(encoded,Base64.DEFAULT);
+        if(bytes.length<22||bytes.length>3000000||bytes[0]!=0x50||bytes[1]!=0x4b||bytes[2]!=3||bytes[3]!=4)return "INVALID_FILE";
+        ContentValues values=new ContentValues();
+        values.put(MediaStore.Downloads.DISPLAY_NAME,"NOVA-"+System.currentTimeMillis()+"."+kind);
+        values.put(MediaStore.Downloads.MIME_TYPE,mime);
+        values.put(MediaStore.Downloads.RELATIVE_PATH,Environment.DIRECTORY_DOWNLOADS+"/NOVA AI");
+        values.put(MediaStore.Downloads.IS_PENDING,1);
+        uri=resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI,values);
+        if(uri==null)return "SAVE_FAILED";
+        try(OutputStream stream=resolver.openOutputStream(uri)){
+          if(stream==null)throw new Exception("No output stream");
+          stream.write(bytes);
+        }
+        ContentValues ready=new ContentValues();
+        ready.put(MediaStore.Downloads.IS_PENDING,0);
+        if(resolver.update(uri,ready,null,null)!=1)throw new Exception("Cannot publish file");
+        return "OK";
+      }catch(Exception e){
+        if(uri!=null)try{resolver.delete(uri,null,null);}catch(Exception ignored){}
+        return "SAVE_FAILED";
+      }
+    }
     @JavascriptInterface public String saveImage(String dataUrl) {
       try {
         if(dataUrl == null || !dataUrl.startsWith("data:image/")) return "INVALID_IMAGE";
