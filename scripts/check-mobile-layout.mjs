@@ -278,6 +278,23 @@ try {
     assert.match(attachment.text,/\[Сторінка 2\]\s*Total: 750 USD/);
     assert.equal(attachment.pageCount,2);
     assert.equal(attachment.truncated,false);
+
+    const beforeStyle=requests.length;
+    await page.locator('#nova-chat-toolbox > summary').click();
+    await page.locator('#nova-chat-memory-slot .personal-memory-panel > summary').click();
+    await page.locator('#nova-personal-profile > summary').click();
+    await page.locator('#nova-auto-style').check();
+    await page.locator('#nova-chat-toolbox > summary').click();
+    await page.locator('#chat-input').fill('Надалі відповідай стисло');
+    await page.locator('.nova-chat-send').click();
+    await page.locator('.message.nova .nova-answer-content').filter({hasText:'Збережено побажання щодо стилю'}).waitFor();
+    assert.equal(requests.length,beforeStyle,'Learning a style preference does not call AI');
+    await page.locator('#nova-chat-new').click();
+    await page.locator('#chat-input').fill('Розкажи про космос');
+    await page.locator('.nova-chat-send').click();
+    await page.locator('.message.nova .nova-answer-content').filter({hasText:'Резервна відповідь.'}).waitFor();
+    assert.equal(requests.at(-1).personalProfile.autoStyle,true);
+    assert.equal(requests.at(-1).personalProfile.learnedStyle.detail,'short');
     await context.close();
   }
 } finally {
