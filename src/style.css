@@ -404,3 +404,37 @@
 .nova-character-portrait-dialog h2{margin:0}
 .nova-character-portrait-dialog img{display:block;width:100%;height:100%;min-height:0;object-fit:contain}
 .nova-character-portrait-dialog button{width:min(100%,640px)}
+
+
+/* Saturated amethyst finish: home colors only, no geometry or artwork changes. */
+.app-shell:has(.nova-assistant-home) .nova-assistant-home{
+ background:radial-gradient(ellipse at 50% 18%,#502078 0%,#1b0c30 45%,#090510 80%);
+}
+.app-shell:has(.nova-assistant-home) .nova-home-header button{
+ background:linear-gradient(145deg,#47206c,#160b28);
+ border-color:#bd76ef;box-shadow:inset 0 0 12px #a64bdf42,0 0 9px #8429cf35;
+}
+.nova-assistant-home .nova-ask-panel{
+ background:radial-gradient(ellipse at 0% 0%,#7134aa55,transparent 65%),linear-gradient(145deg,#35134e,#180d29 58%,#3b1857);
+ border-color:#d394ff;box-shadow:0 0 16px #a83cff66,inset 0 0 18px #ad50ff38,inset 0 -2px 1px #e4a2ff88;
+}
+.nova-assistant-home #nova-home-ask{
+ background:linear-gradient(110deg,#49245f,#21132f);border-color:#be83ef;
+}
+.nova-assistant-home #nova-home-ask button{
+ background:linear-gradient(135deg,#c04cfc,#7028bd);border-color:#e0a9ff;
+}
+.nova-assistant-home .nova-assistant-grid .nova-assistant-tile{
+ background:radial-gradient(ellipse at 5% 0%,#a13fea38,transparent 75%),linear-gradient(145deg,#3d185c,#1b102d 60%,#35134b);
+ border-color:#ba78e9;box-shadow:inset 0 0 14px #ac53f03d,0 0 7px #8a35cf24;
+}
+.nova-assistant-home .nova-tile-icon{
+ color:#e8b3ff;filter:drop-shadow(0 0 5px #a843f4);
+}
+.app-shell:has(.nova-assistant-home)>nav{
+ background:linear-gradient(160deg,#35164a,#1a0d2b 60%,#10091e);
+ border-color:#a969d6;box-shadow:0 -2px 14px #a347ed40;
+}
+.app-shell:has(.nova-assistant-home)>nav .nav-item.active{
+ color:#f0baff;text-shadow:0 0 10px #c252ff;
+}
