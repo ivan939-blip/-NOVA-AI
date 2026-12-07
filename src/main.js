@@ -342,6 +342,7 @@ let imageResultModel = '';
 let imageError = '';
 let imagePrompt = '';
 let imageResultPrompt = '';
+let imageResultOwner = '';
 let imageReference = '';
 let imagePuterReference = '';
 let imageReferenceRatio = '';
@@ -784,7 +785,19 @@ async function generateImage(provider='auto'){
   if(highResolution&&!window.confirm('Висока якість може витратити значно більше квоти Puter. Створити одне зображення?'))return;
   if(usePuter&&reference&&!window.confirm('Надіслати вибране фото та опис у Puter / OpenAI для редагування? Використовуй лише фото, які маєш право передавати. Не підтверджуй оплату.'))return;
   const autoSave=active==='image';
-  imagePrompt=freePrompt;imageResultPrompt=prompt;imageBusy=true;imageError='';imageResult='';imageSavedId='';imageSaveNotice='';imageResultModel='';imageNativeSize=false;imageCloudFallback=false;render();
+  const resultOwner=active;
+  imagePrompt=freePrompt;imageBusy=true;imageError='';imageCloudFallback=false;
+  // Keep the previous ordinary studio result until a new result is ready.
+  // Never reuse a result from a different studio.
+  if(resultOwner!=='image'||imageResultOwner!=='image'){
+    imageResult='';imageResultPrompt='';imageSavedId='';imageSaveNotice='';imageResultModel='';imageNativeSize=false;imageResultOwner='';
+  }
+  function commitImageResult(source,model,ratio,format,nativeSize){
+    imageResult=source;imageResultPrompt=prompt;imageResultOwner=resultOwner;
+    imageSavedId='';imageSaveNotice='';imageResultModel=model;
+    imageResultRatio=ratio;imageResultFormat=format;imageNativeSize=nativeSize;
+  }
+  render();
   if(usePuter){
     try{
       if(!imagePuterConsent){
@@ -802,8 +815,7 @@ async function generateImage(provider='auto'){
       const image=new Image();image.src=source;await image.decode();
       const canvas=document.createElement('canvas');canvas.width=image.naturalWidth;canvas.height=image.naturalHeight;
       const ctx=canvas.getContext('2d');if(!ctx)throw Error('Canvas unavailable');ctx.drawImage(image,0,0);
-      imageResult=canvas.toDataURL('image/png');imageResultModel='GPT Image 2.6 Sunburst · Puter';imageNativeSize=true;
-      imageResultRatio=result.ratio;imageResultFormat=result.ratio+' · '+canvas.width+' × '+canvas.height;
+      commitImageResult(canvas.toDataURL('image/png'),'GPT Image 2.6 Sunburst · Puter',result.ratio,result.ratio+' · '+canvas.width+' × '+canvas.height,true);
       if(autoSave)await autosaveResult();
     }catch(e){const info=puterError(e);imageError=info.message;imageCloudFallback=info.fallback;}
     finally{imageBusy=false;render();}
@@ -819,7 +831,9 @@ async function generateImage(provider='auto'){
     const data=await res.json().catch(()=>({}));
     if(!res.ok)throw new Error(data.error||data.code||'Сервер не повернув зображення.');
     if(typeof data.image!=='string'||!data.image.startsWith('data:image/'))throw new Error('Сервер повернув некоректне зображення.');
-    const ratio=['1:1','16:9','9:16'].includes(data.aspectRatio)?data.aspectRatio:'9:16';imageResult=await formatImagePortrait916(data.image, typeof data.title==='string'?data.title:'', data.poster===true,ratio,data.titleStyle);imageResultModel=typeof data.imageModel==='string'?data.imageModel:'';imageResultRatio=ratio;imageResultFormat=({'1:1':'1:1 · 1080 × 1080','16:9':'16:9 · 1920 × 1080','9:16':'9:16 · 1080 × 1920'})[ratio];
+    const ratio=['1:1','16:9','9:16'].includes(data.aspectRatio)?data.aspectRatio:'9:16';
+    const source=await formatImagePortrait916(data.image, typeof data.title==='string'?data.title:'', data.poster===true,ratio,data.titleStyle);
+    commitImageResult(source,typeof data.imageModel==='string'?data.imageModel:'',ratio,({'1:1':'1:1 · 1080 × 1080','16:9':'16:9 · 1920 × 1080','9:16':'9:16 · 1080 × 1920'})[ratio],false);
     if(autoSave)await autosaveResult();
   }catch(e){
     imageError=e.name==='AbortError'?'Генерація перевищила 2 хвилини. Спробуй коротший опис або повтори пізніше.':e.message||'Не вдалося згенерувати зображення.';
