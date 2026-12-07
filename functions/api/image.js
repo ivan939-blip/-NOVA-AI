@@ -27,8 +27,8 @@ export function prepareImageBrief(prompt, { allowTitle = true, hasReference = fa
   let scene = prompt;
   let title = '';
   if (allowTitle) {
-    const quoted = /(?:^|[\s,;])(?:(?:та|і|й|and)\s+)?(?:напиши|додай\s+(?:напис|текст)|зроби\s+напис|з\s+написом|із\s+написом|with\s+(?:the\s+)?(?:text|title)|(?:add|write)\s+(?:the\s+)?(?:text|title))\s*(?:(?:на\s+(?:картинку|картинці|зображення|зображенні|обкладинку|обкладинці|постер|постері)|on\s+(?:the\s+)?(?:image|picture|cover|poster))\s+)?[:–—]?\s*["«“]([^"»”\r\n]{1,120})["»”]/iu.exec(prompt);
-    const tail = /(?:^|[\s,;])(?:(?:та|і|й|and)\s+)?(?:напиши|додай\s+(?:напис|текст)|зроби\s+напис|з\s+написом|із\s+написом|with\s+(?:the\s+)?(?:text|title)|(?:add|write)\s+(?:the\s+)?(?:text|title))\s*(?:(?:на\s+(?:картинку|картинці|зображення|зображенні|обкладинку|обкладинці|постер|постері)|on\s+(?:the\s+)?(?:image|picture|cover|poster))\s+)?[:–—]?\s*([\p{L}\p{N}][\p{L}\p{N} &.'’!?+\-]{0,119})\s*$/iu.exec(prompt);
+    const quoted = /(?:^|[\s,;])(?:(?:та|і|й|and)\s+)?(?:напиши|додай\s+(?:напис|текст)|зроби\s+напис|(?:з|із|зі)\s+(?:написом|текстом|заголовком|назвою)|(?:додай|нанеси|розмісти)\s+(?:заголовок|назву)|with\s+(?:the\s+)?(?:text|title)|(?:add|write)\s+(?:the\s+)?(?:text|title))\s*(?:(?:на\s+(?:картинку|картинці|зображення|зображенні|обкладинку|обкладинці|постер|постері)|on\s+(?:the\s+)?(?:image|picture|cover|poster))\s+)?[:–—]?\s*["«“]([^"»”\r\n]{1,120})["»”]/iu.exec(prompt);
+    const tail = /(?:^|[\s,;])(?:(?:та|і|й|and)\s+)?(?:напиши|додай\s+(?:напис|текст)|зроби\s+напис|(?:з|із|зі)\s+(?:написом|текстом|заголовком|назвою)|(?:додай|нанеси|розмісти)\s+(?:заголовок|назву)|with\s+(?:the\s+)?(?:text|title)|(?:add|write)\s+(?:the\s+)?(?:text|title))\s*(?:(?:на\s+(?:картинку|картинці|зображення|зображенні|обкладинку|обкладинці|постер|постері)|on\s+(?:the\s+)?(?:image|picture|cover|poster))\s+)?[:–—]?\s*([\p{L}\p{N}][\p{L}\p{N} &.'’!?+\-]{0,119})\s*$/iu.exec(prompt);
     const match = quoted || tail;
     if (match) {
       title = match[1].trim();
@@ -49,7 +49,7 @@ export function prepareImageBrief(prompt, { allowTitle = true, hasReference = fa
   const square = ratio === 1 || /квадратн|square/iu.test(scene);
   const landscape = ratio > 1 || /горизонтальн|landscape format/iu.test(scene);
   const portraitFormat = (ratio > 0 && ratio < 1) || /вертикальн|portrait format/iu.test(scene);
-  const poster = Boolean(title) || /постер|плакат|обкладинк|poster|album cover/iu.test(scene);
+  const poster = Boolean(title) || /постер|плакат|обкладинк|poster|album cover|music cover|cover art/iu.test(scene) || (industrial && dance && square && !hasReference);
   const musicCover = /обкладинк|album cover|music cover|cover art/iu.test(scene) || (poster && (industrial || dance));
   const aspectRatio = square ? '1:1' : landscape ? '16:9' : portraitFormat ? '9:16' : musicCover ? '1:1' : '9:16';
   // A style-only brief leaves the subject open. Use the title as creative direction,

@@ -344,3 +344,44 @@ test('unavailable planner falls back to the local brief, not a fake AI plan', as
   }}});
   assert.equal(res.status,200);assert.equal((await res.json()).artPlanApplied,false);
 });
+
+
+test('recognizes the exact screenshot request with з текстом and uses smart cover rendering', async () => {
+  const calls=[];
+  const prompt='Створи картинку 3 на 3 в стилі кіберпанк готівки та індустріал Денс з текстом Dark Angel Dark';
+  const res=await post(JSON.stringify({prompt,smartArt:true}),{AI:{run:async (model,options)=>{
+    calls.push(model);
+    if(calls.length===1){
+      assert.equal(model,'@cf/zai-org/glm-4.7-flash');
+      const input=JSON.parse(options.messages[1].content);
+      assert.equal(input.title,'Dark Angel Dark');
+      assert.doesNotMatch(input.description,/з текстом/);
+      return {response:'A dramatic winged angel stands in a moonlit gothic cathedral with electric blue and crimson rim lighting.'};
+    }
+    assert.equal(model,'@cf/leonardo/lucid-origin');
+    assert.equal(options.width,1024);assert.equal(options.height,1024);
+    assert.match(options.prompt,/black feathered wings/);
+    assert.match(options.prompt,/typeset separately/);
+    return {image:'YWJj'};
+  }}});
+  assert.equal(res.status,200);
+  const data=await res.json();
+  assert.equal(data.title,'Dark Angel Dark');
+  assert.equal(data.aspectRatio,'1:1');
+  assert.equal(data.imageModel,'Leonardo Lucid Origin');
+  assert.equal(data.artPlanApplied,true);
+  assert.equal(calls.length,2);
+});
+
+test('accepts common Ukrainian title wording and exact case', async () => {
+  for(const command of ['з текстом','із текстом','з написом','із заголовком','з назвою','нанеси заголовок','розмісти назву']){
+    const res=await post(JSON.stringify({prompt:'Готична обкладинка '+command+' «Dark Angel Dark»'}),{AI:{run:async()=>({image:'YWJj'})}});
+    assert.equal((await res.json()).title,'Dark Angel Dark',command);
+  }
+});
+test('square industrial dance artwork uses cover model even without title', async () => {
+  const res=await post(JSON.stringify({prompt:'Кіберпанк індустріал денс 3 на 3'}),{AI:{run:async(model)=>{
+    assert.equal(model,'@cf/leonardo/lucid-origin');return {image:'YWJj'};
+  }}});
+  const data=await res.json();assert.equal(res.status,200);assert.equal(data.poster,true);assert.equal(data.title,'');
+});
