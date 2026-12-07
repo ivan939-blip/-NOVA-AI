@@ -42,3 +42,19 @@ test('ordinary chat forwards model streaming output',async()=>{
  assert.match(res.headers.get('Content-Type'),/text\/event-stream/);
  assert.match(await res.text(),/Космос/);
 });
+
+test('live voice uses fast model, shorter instructions and retains personal memory',async()=>{
+ const request=new Request('https://nova.test/api/chat',{method:'POST',body:JSON.stringify({stream:false,voiceMode:true,persona:{name:'VEX'},personalMemory:['Мене звати Іван'],messages:[{role:'user',content:'Розкажи щось цікаве'}]})});
+ const res=await onRequestPost({request,env:{AI:{run:async(model,opts)=>{
+  assert.equal(model,FAST_MODEL);
+  assert.equal(opts.max_tokens,160);
+  assert.equal(opts.stream,false);
+  const prompt=opts.messages[0].content;
+  assert.match(prompt,/Іван/);
+  assert.match(prompt,/VEX/);
+  assert.match(prompt,/1–3 короткими реченнями/);
+  assert.doesNotMatch(prompt,/Suno/);
+  return {response:'Ось цікава історія.'};
+ }}}});
+ assert.equal(res.status,200);
+});
