@@ -1,4 +1,5 @@
 import { memoryPrompt, historyPrompt, knownName } from '../../src/personal-memory.js';
+import { selectTools, outputInstruction } from '../../src/tool-selection.js';
 import { researchWeb, webResearchPrompt } from '../../src/web-research.js';
 import { documentPrompt, researchWikipedia, researchPrompt } from '../../src/assistant-tools.js';
 import { songPackageRequested, SONG_PACKAGE_INSTRUCTION, parseSongPackage, formatSongPackage } from '../../src/song-package.js';
@@ -62,7 +63,7 @@ export async function onRequestPost({ request, env }) {
     return json({ error: 'Повідомлення користувача не знайдено.', code: 'MESSAGE_REQUIRED' }, 400);
   }
 
-  if (!body.attachment && body.research !== true) {
+  if (!body.attachment && body.research !== true && selectTools(messages.at(-1).content,{autoResearch:body.autoResearch===true}).tool!=='research') {
     const math=quickMath(messages.at(-1).content);
     if(math!==null)return json({answer:math});
     const name=knownName(body.personalMemory);
@@ -87,9 +88,10 @@ export async function onRequestPost({ request, env }) {
     ? `Користувач добровільно зберіг локальні слова та вирази для стилю розмови: ${styleMemory.join(', ')}. Сприймай їх лише як стилістичні підказки: не повторюй образи, мову ненависті, погрози або персональні дані й не стверджуй, що навчаєшся назавжди.`
     : '';
   const voicePrompt = voiceMode ? 'Це жива голосова розмова. Відповідай природно українською, зазвичай 1–3 короткими реченнями. Без Markdown, списків, емодзі та довгих вступів. Якщо потрібна докладна відповідь, дай її на прохання користувача.' : '';
-  const research = body.research === true ? await researchWeb(messages.at(-1).content) : null;
+  const selected=selectTools(messages.at(-1).content,{attachment:body.attachment,manualResearch:body.research===true,autoResearch:body.autoResearch===true});
+  const research = selected.tool==='research' ? (selected.blocked?{status:'invalid',sources:[],providers:[]}:await researchWeb(selected.searchQuery)) : null;
   const songPackage = !voiceMode && !research && !body.attachment && songPackageRequested(messages);
-  const modelMessages = [{ role: 'system', content: [voiceMode&&!body.attachment&&body.research!==true?VOICE_SYSTEM_PROMPT:SYSTEM_PROMPT, voicePrompt, personaPrompt, adultTonePrompt, styleMemoryPrompt, memoryPrompt(body.personalMemory), profilePrompt(body.personalProfile), historyPrompt(body.relatedHistory), documentPrompt(body.attachment), webResearchPrompt(research), songPackage ? SONG_PACKAGE_INSTRUCTION : ''].filter(Boolean).join('\n\n') }, ...messages];
+  const modelMessages = [{ role: 'system', content: [voiceMode&&!body.attachment&&body.research!==true?VOICE_SYSTEM_PROMPT:SYSTEM_PROMPT, voicePrompt, personaPrompt, adultTonePrompt, styleMemoryPrompt, memoryPrompt(body.personalMemory), profilePrompt(body.personalProfile), historyPrompt(body.relatedHistory), documentPrompt(body.attachment), webResearchPrompt(research), outputInstruction(selected.output), songPackage ? SONG_PACKAGE_INSTRUCTION : ''].filter(Boolean).join('\n\n') }, ...messages];
   const wantsStream = !voiceMode && !research && !songPackage && body.stream !== false;
   const models = chooseModels({voiceMode,songPackage,research:!!research,attachment:!!body.attachment,text:messages.at(-1).content,allowReasoning:env.NOVA_REASONING_DISABLED!=='true'});
   let lastError;
