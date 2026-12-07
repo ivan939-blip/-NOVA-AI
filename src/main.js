@@ -3,6 +3,7 @@ import './style.css';
 import { compressWallpaper, installChatTheme } from './chat-theme.js';
 import { vexSpeechSpeed } from './vex-voice-data.js';
 import { playLocalVex, stopLocalVex, localVexSupported, unlockLocalVex, hasPendingVex, replayLocalVex } from './vex-local-voice.js';
+import { quickMath } from './quick-math.js';
 import { speechText, chooseCharacterVoice, characterVoiceKey, speechParameters } from './speech-text.js';
 import { characterIdentity, characterDescription, messageIdentity, CHARACTER_CARDS, characterCard, characterChats, characterChatKey } from './character-identity.js';
 import { installProfile, normalizeProfile, PROFILE_KEY } from './personal-profile.js';
@@ -526,6 +527,8 @@ async function askNOVA(text, options={}) {
   const timeout=setTimeout(()=>controller.abort(),voiceConversationMode?45000:90000);
   let reply=null;
   try {
+    const math=!options.attachment&&!options.research?quickMath(text):null;
+    if(math!==null){messages.push({role:'nova',text:math});return;}
     const suggestedName = !options.attachment && !options.research ? nameSuggestion(messages) : null;
     const command = memoryCommand(text);
     if (command) {
@@ -549,12 +552,9 @@ async function askNOVA(text, options={}) {
     const history=messages.slice(voiceConversationMode?-5:-20)
       .filter((m,i,items)=>!m.failed&&!(m.role==='nova'&&(m.text.startsWith('ДІАГНОСТИКА:')||m.text==='Модель не надіслала текстової відповіді. Спробуй ще раз.'))&&!(i===0&&m.role==='nova')&&!(i===items.length-1&&m.role==='user'&&m.text===text))
       .map(m=>({role:m.role==='nova'?'assistant':'user',content:String(m.text).slice(0,voiceConversationMode?500:2000)}));
-    const result=await fetch(`${import.meta.env.BASE_URL}api/chat`,{
-      method:'POST',
-      headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({messages:[...history,{role:'user',content:text}],attachment:options.attachment||undefined,research:options.research===true,stream:!voiceConversationMode,voiceMode:voiceConversationMode,personalMemory,personalProfile:normalizeProfile(store.get(PROFILE_KEY,null)),relatedHistory:recallEnabled?recallHistory(characterChats(conversations,activeCharacter),activeConversationId,memoryQuery(text,messages)):[],persona:characterDescription(activeCharacter),adultTone:Boolean(adult&&adultTone),styleMemory:adult&&adultTone&&adultLearning?adultVocabulary:undefined}),
-      signal:controller.signal
-    });
+    const payload={messages:[...history,{role:'user',content:text}],attachment:options.attachment||undefined,research:options.research===true,stream:!voiceConversationMode,voiceMode:voiceConversationMode,personalMemory,personalProfile:normalizeProfile(store.get(PROFILE_KEY,null)),relatedHistory:recallEnabled?recallHistory(characterChats(conversations,activeCharacter),activeConversationId,memoryQuery(text,messages)):[],persona:characterDescription(activeCharacter),adultTone:Boolean(adult&&adultTone),styleMemory:adult&&adultTone&&adultLearning?adultVocabulary:undefined};
+    const requestChat=stream=>fetch(`${import.meta.env.BASE_URL}api/chat`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...payload,stream}),signal:controller.signal});
+    const result=await requestChat(payload.stream);
 
     if(!result.ok) {
       const raw=await result.text();
@@ -605,7 +605,13 @@ async function askNOVA(text, options={}) {
           for(const event of events){parseEvent(event);if(terminal)break;}
         }
       }finally{void reader.cancel().catch(()=>{});}
-      if(!reply.text.trim())throw Error('Модель повернула порожню відповідь.');
+      if(!reply.text.trim()){
+        // Retry only an empty stream; never replace already-visible partial output.
+        const retry=await requestChat(false);
+        const data=await retry.json();
+        if(!retry.ok||typeof data.answer!=='string'||!data.answer.trim())throw Error(data.error||'Модель не повернула відповідь після повторної спроби.');
+        reply.text=data.answer;reply.truncated=data.truncated===true;reply.sources=validResearchSources(data.sources);
+      }
     } else {
       const data=await result.json();
       if(typeof data.answer!=='string'||!data.answer.trim()) throw new Error(data.error || 'Сервер не повернув текст відповіді.');
@@ -628,7 +634,7 @@ async function askNOVA(text, options={}) {
     render();
     const voiceSessionActive=requestVoiceSession!==null&&voiceConversationMode&&requestVoiceSession===voiceSessionId;
     const shouldSpeak=requestVoiceSession===null?voiceAutoSpeak:voiceSessionActive;
-    if(shouldSpeak&&newestReply?.text&&newestReply.text!==welcomeMessage.text&&!newestReply.text.startsWith('ДІАГНОСТИКА:')){
+    if(shouldSpeak&&!newestReply?.failed&&newestReply?.text&&newestReply.text!==welcomeMessage.text&&!newestReply.text.startsWith('ДІАГНОСТИКА:')){
       const started=speakNOVA(newestReply.text,messageIdentity(newestReply).name);
       if(!started&&voiceSessionActive&&messageIdentity(newestReply).name!=='VEX')setVoiceNotice('NOVA отримала текст, але не змогла озвучити його. Перевір голос Android.');
     }else if(voiceSessionActive){
