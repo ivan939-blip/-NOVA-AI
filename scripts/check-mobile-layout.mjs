@@ -409,7 +409,8 @@ try {
     assert.match(await page.locator('.work-plan').innerText(),/Second fact/);
     assert.equal(workPayload,previousPayload);
 
-    await page.locator('.app-shell > nav').getByRole('button',{name:'Головна',exact:true}).click();
+    await page.locator('.app-shell > nav button[data-go="home"]').click();
+    await page.locator('.nova-assistant-home').waitFor({state:'visible'});
     await page.locator('.nova-assistant-tile[data-go="chat"]').click();
     await page.locator('#nova-chat-new').click();
     let routedPayload;
