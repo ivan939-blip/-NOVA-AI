@@ -69,3 +69,65 @@ test('handles OPTIONS and rejects unsupported methods', async () => {
   const get = await onRequest({ request: request(null, 'GET') });
   assert.equal(get.status, 405);
 });
+
+test('complete creative requests fall back when the first model returns only reasoning', async () => {
+  const models=[];
+  const res=await onRequestPost({
+    request:request(JSON.stringify({stream:false,messages:[{role:'user',content:'Створи слова пісні та промпт'}]})),
+    env:{AI:{run:async(model,opts)=>{
+      models.push(model);
+      assert.equal(opts.stream,false);
+      assert.equal(opts.max_tokens,4096);
+      if(models.length===1)return {choices:[{message:{reasoning_content:'Thinking...',content:''}}]};
+      return {choices:[{message:{content:JSON.stringify({title:'Нова пісня',lyrics:'[Verse]\nПерший рядок\nДругий рядок\n[Chorus]\nТретій рядок',style:'Melodic indie folk, warm vocals, acoustic guitar'})}}]};
+    }}}
+  });
+  assert.equal(res.status,200);
+  assert.equal(models.length,2);
+  const data=await res.json();
+  assert.match(data.answer,/Промпт для Suno/);
+  assert.match(data.answer,/Перший рядок/);
+});
+test('blank response field does not hide a valid alternative answer',async()=>{
+  const res=await onRequestPost({request:request(JSON.stringify({stream:false,messages:[{role:'user',content:'hello'}]})),env:{AI:{run:async()=>({response:' ',choices:[{message:{content:'Привіт'}}]})}}});
+  assert.deepEqual(await res.json(),{answer:'Привіт'});
+});
+test('both models returning blank text produce an explicit failure',async()=>{
+  const res=await onRequestPost({request:request(JSON.stringify({stream:false,messages:[{role:'user',content:'hello'}]})),env:{AI:{run:async()=>({response:' '})}}});
+  assert.equal(res.status,502);
+  const data=await res.json();
+  assert.equal(data.code,'AI_RUN_FAILED');
+  assert.deepEqual(data.failures.map(f=>f.reason),['EMPTY_RESPONSE','EMPTY_RESPONSE']);
+});
+
+test('reports a partial response when the provider reaches its token limit',async()=>{
+  const res=await onRequestPost({request:request(JSON.stringify({stream:false,messages:[{role:'user',content:'Створи пісню'}]})),env:{AI:{run:async()=>({choices:[{message:{content:'Куплет'},finish_reason:'length'}]})}}});
+  assert.deepEqual(await res.json(),{answer:'Куплет',truncated:true});
+});
+
+test('assistant is task-first, does not impose gothic themes, and separates Suno deliverables', async () => {
+  const res=await onRequestPost({
+    request:request(JSON.stringify({stream:false,messages:[{role:'user',content:'Напиши веселу пісню для Suno'}]})),
+    env:{AI:{run:async(_,opts)=>{
+      const prompt=opts.messages[0].content;
+      assert.match(prompt,/не нав'язуй кіберпанк/);
+      assert.match(prompt,/окремий блок коду з повним оригінальним текстом пісні/);
+      assert.match(prompt,/окремий блок коду з музичним промптом англійською/);
+      assert.match(prompt,/не демонструй роздратування/);
+      assert.equal(opts.messages.at(-1).content,'Напиши веселу пісню для Suno');
+      return {response:JSON.stringify({title:'Нова пісня',lyrics:'[Verse]\nПерший рядок\nДругий рядок\n[Chorus]\nТретій рядок',style:'Melodic indie folk, warm vocals, acoustic guitar'})};
+    }}}
+  });
+  assert.equal(res.status,200);
+});
+
+test('rejects an unstructured song and falls back to a clean package without chatter',async()=>{
+  let calls=0;
+  const res=await onRequestPost({request:request(JSON.stringify({stream:false,messages:[{role:'user',content:'Створи пісню і промпт'},{role:'assistant',content:'Стара пісня'},{role:'user',content:'Ще одну'}]})),env:{AI:{run:async()=>({response:++calls===1?'Довгий вступ без промпту':JSON.stringify({title:'Нова пісня',lyrics:'[Verse]\nПерший рядок\nДругий рядок\n[Chorus]\nТретій рядок',style:'Melodic indie folk, warm vocals, acoustic guitar'})})}}});
+  assert.equal(res.status,200);
+  assert.equal(calls,2);
+  const data=await res.json();
+  assert.match(data.answer,/^### Нова пісня/);
+  assert.doesNotMatch(data.answer,/Довгий вступ/);
+  assert.match(data.answer,/Melodic indie folk/);
+});

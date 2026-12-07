@@ -1,6 +1,6 @@
 # NOVA AI
 
-Mobile-first Gothic Cyberpunk AI Studio. The permanent purple-black heroine home screen and the six main sections are kept intact.
+Mobile-first Gothic Cyberpunk AI Studio. The approved purple-black heroine home screen and its navigation are preserved. Chat settings and creation tools are accessed separately.
 
 ## What works now
 
@@ -15,6 +15,18 @@ Mobile-first Gothic Cyberpunk AI Studio. The permanent purple-black heroine home
 - PWA shell and GitHub Pages design preview.
 
 Image generation is implemented in Image Studio via Cloudflare Pages Functions and Workers AI FLUX. Video Studio always supports local storyboard drafts. Neural video rendering is deliberately local: NOVA sends the prompt to a ComfyUI workflow running on the same computer, not to a paid video API. It needs a compatible GPU, ComfyUI, and locally downloaded model files. The included Motion Forge fallback uses FFmpeg and is not an AI-video model.
+
+## Chat tools on Android and PWA
+
+Open **Чат → Налаштування** using the bottom navigation. The chat composer no longer has a separate tools button. The settings dialog contains:
+
+- **Тема чату**: change or reset the chat wallpaper without changing the home screen.
+- **Фото / файл**: attach JPEG, PNG, WebP, PDF with a text layer, DOCX or supported text files. Selecting a photo does not send it; submit a chat message to request analysis. Use **Прибрати файл** to remove a pending attachment.
+- **Пошук в інтернеті** and **Автоматичний пошук актуальних новин**: use the available open search indexes; results depend on source availability.
+- **Голосові налаштування**: choose a voice, enable speech output or start a turn-based voice conversation, depending on platform support.
+- **Особиста пам’ять**: manage local notes, personalization and optional account synchronization.
+
+Close the dialog with **Готово** or the close button. A compact notice near the composer identifies a pending attachment or enabled search. The browser regression test checks the relocated settings, wallpaper persistence, local memory, voice controls, and attachment retry; mocked API responses do not establish real provider availability or device microphone compatibility.
 
 ## Free deployment: Cloudflare Pages + Workers AI
 
@@ -83,6 +95,16 @@ VITE_SUPABASE_PUBLISHABLE_KEY=<publishable-key>
 ```
 
 The publishable key is designed for browser use; never put a Supabase service-role key in frontend variables.
+
+### Optional cloud memory backups and synchronization
+
+Apply [the personal-memory migration](supabase/migrations/20261207_personal_memory.sql) in the existing Supabase SQL Editor. It creates the owner-only table with row-level security. Do not use a service-role key in the client.
+
+Open chat → Налаштування (bottom navigation) → Особиста пам’ять → Хмарна пам’ять NOVA ID. Sign in and explicitly enable automatic synchronization. This uses a separate local cache per account. Existing device-only notes remain untouched; importing them into a new account requires separate confirmation. Existing cloud notes take precedence when first enabling on a device. Changes synchronize after local edits, on reconnect and periodically while NOVA is open. An offline device retains local edits. When both local and cloud notes diverge, automatic writes stop until the user explicitly chooses a copy. A deleted cloud snapshot is not silently recreated by an already synchronized device. Disabling sync switches back to device-local notes; it does not delete cloud or account cache.
+
+Manual backups remain available when sync is disabled. They use the shared device-local notes, so confirm the account before moving any private notes. Chat history, profile, attachments and media are not synchronized or isolated by this feature. The notes are not end-to-end encrypted. Avoid sensitive data; credential detection is only a heuristic. Synchronization does not run when the app is closed, and disabling cannot undo an already submitted network write.
+
+Before production use, apply the SQL migration and test RLS and synchronization with separate accounts and two devices. Unit tests use a simulated database; they do not confirm live Supabase configuration.
 
 ## CI and static previews
 

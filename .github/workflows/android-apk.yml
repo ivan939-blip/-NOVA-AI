@@ -7,6 +7,7 @@ on:
     paths:
       - '.github/workflows/android-apk.yml'
       - 'native-android/**'
+      - 'public/characters/**'
       - 'src/**'
       - 'functions/**'
       - 'tests/**'
@@ -48,6 +49,58 @@ jobs:
         run: npm install --no-save --package-lock=false @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7
       - name: Generate Android project
         run: npx cap add android
+      - name: Install NOVA launcher artwork
+        run: |
+          python3 -m venv "$RUNNER_TEMP/nova-icon-venv"
+          "$RUNNER_TEMP/nova-icon-venv/bin/python" -m pip install --disable-pip-version-check "Pillow>=11,<13"
+          "$RUNNER_TEMP/nova-icon-venv/bin/python" - <<'PY'
+          from pathlib import Path
+          from PIL import Image, ImageOps, ImageDraw
+          res = Path("android/app/src/main/res")
+          with Image.open("public/characters/nova.jpg") as source:
+              art = ImageOps.exif_transpose(source).convert("RGB")
+          # Frame the face and halo from the approved character poster.
+          if art.width < 432 or art.height < art.width:
+              raise ValueError("Expected the portrait-oriented NOVA poster")
+          scale = art.width / 432
+          crop = tuple(round(coordinate * scale) for coordinate in (73, -49, 367, 245))
+          foreground = art.crop(crop).resize((432, 432), Image.Resampling.LANCZOS)
+          # The adaptive icon displays the central 72 dp of its 108 dp layer.
+          portrait = foreground.crop((72, 72, 360, 360))
+
+          def legacy_icon(size, circular=False):
+              out = portrait.resize((size * 4, size * 4), Image.Resampling.LANCZOS).convert("RGBA")
+              mask = Image.new("L", out.size, 0)
+              draw = ImageDraw.Draw(mask)
+              bounds = (0, 0, out.width - 1, out.height - 1)
+              if circular:
+                  draw.ellipse(bounds, fill=255)
+              else:
+                  draw.rounded_rectangle(bounds, radius=out.width // 5, fill=255)
+              out.putalpha(mask)
+              return out.resize((size, size), Image.Resampling.LANCZOS)
+          for density, size in {"mdpi":48,"hdpi":72,"xhdpi":96,"xxhdpi":144,"xxxhdpi":192}.items():
+              folder = res / ("mipmap-" + density)
+              folder.mkdir(parents=True, exist_ok=True)
+              for name, circular in (("ic_launcher", False), ("ic_launcher_round", True)):
+                  # Avoid duplicate Android resources if the template uses WebP.
+                  for old in folder.glob(name + ".*"):
+                      old.unlink()
+                  legacy_icon(size, circular).save(folder / (name + ".png"))
+          drawable = res / "drawable-nodpi"
+          drawable.mkdir(parents=True, exist_ok=True)
+          foreground.save(drawable / "nova_launcher_foreground.png")
+          adaptive = res / "mipmap-anydpi-v26"
+          adaptive.mkdir(parents=True, exist_ok=True)
+          xml = ('<?xml version="1.0" encoding="utf-8"?>\n'
+                 '<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">\n'
+                 '    <background android:drawable="@android:color/black" />\n'
+                 '    <foreground android:drawable="@drawable/nova_launcher_foreground" />\n'
+                 '</adaptive-icon>\n')
+          for name in ("ic_launcher", "ic_launcher_round"):
+              (adaptive / (name + ".xml")).write_text(xml, encoding="utf-8")
+          print("NOVA launcher icons installed at all Android densities")
+          PY
       - name: Add native NOVA voice support
         run: |
           mkdir -p android/app/src/main/java/ai/nova/studio
