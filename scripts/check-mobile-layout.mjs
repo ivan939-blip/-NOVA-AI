@@ -295,6 +295,32 @@ try {
     await page.locator('.message.nova .nova-answer-content').filter({hasText:'Резервна відповідь.'}).waitFor();
     assert.equal(requests.at(-1).personalProfile.autoStyle,true);
     assert.equal(requests.at(-1).personalProfile.learnedStyle.detail,'short');
+
+    await page.locator('#nova-chat-toolbox > summary').click();
+    await page.locator('#nova-chat-memory-slot .personal-memory-panel > summary').click();
+    await page.locator('#memory-input').fill('Працюю над NOVA Memory');
+    await page.locator('#memory-form button[type="submit"]').click();
+    await page.locator('#memory-category').selectOption('projects');
+    await page.locator('#memory-search').fill('nova memory');
+    assert.match(await page.locator('#memory-items').innerText(),/Працюю над NOVA Memory/);
+    await page.locator('#memory-search').fill('not-found-test');
+    assert.match(await page.locator('#memory-items').innerText(),/Немає відповідних нотаток/);
+    await page.locator('#memory-search').fill('');
+    await page.locator('#memory-category').selectOption('all');
+    const downloaded=page.waitForEvent('download');
+    await page.locator('#memory-export').click();
+    assert.match((await downloaded).suggestedFilename(),/^NOVA-memory-.*\.json$/);
+    page.once('dialog',d=>d.accept());
+    await page.locator('#memory-import').setInputFiles({name:'nova-memory.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify({format:'nova-memory',version:1,notes:['Люблю джаз','Мене звати Петро']}))});
+    await page.locator('#memory-status').filter({hasText:'Додано: 1'}).waitFor();
+    assert.match(await page.locator('#memory-items').innerText(),/Люблю джаз/);
+    assert.doesNotMatch(await page.locator('#memory-items').innerText(),/Мене звати Петро/);
+    await page.locator('#nova-chat-new').click();
+    await page.locator('#chat-input').fill('Продовжимо NOVA Memory');
+    await page.locator('.nova-chat-send').click();
+    await page.locator('.message.nova .nova-answer-content').filter({hasText:'Резервна відповідь.'}).waitFor();
+    assert.ok(requests.at(-1).personalMemory.includes('Працюю над NOVA Memory'));
+    assert.ok(!requests.at(-1).personalMemory.includes('Люблю джаз'),'Unrelated preferences not sent');
     await context.close();
   }
 } finally {
