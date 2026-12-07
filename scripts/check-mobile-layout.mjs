@@ -56,8 +56,32 @@ try {
     if(width===393){
       const mockImage=await page.evaluate(()=>{const canvas=document.createElement('canvas');canvas.width=16;canvas.height=16;return canvas.toDataURL('image/png');});
       const imageRequests=[];
+      await page.evaluate(source=>{
+        window.__puterTest={remaining:1000000,calls:[]};
+        window.puter={auth:{isSignedIn:()=>true,getMonthlyUsage:async()=>({allowanceInfo:{remaining:window.__puterTest.remaining}})},ai:{txt2img:async(prompt,options)=>{window.__puterTest.calls.push({prompt,options});return {src:source};}}};
+      },mockImage);
       await page.route('**/api/image',route=>{imageRequests.push(route.request().postDataJSON());return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({image:mockImage,seedApplied:true})});});
+      // Exercise the default Puter path before exhausting its mocked quota.
+      page.once('dialog',d=>d.accept());
+      await page.locator('#image-prompt').fill('Квадратна обкладинка 3 на 3 Dark Angel Dark');
       await page.locator('#generate-image').click();
+      await page.locator('.generated-image img').waitFor();
+      const puterCalls=await page.evaluate(()=>window.__puterTest.calls);
+      assert.equal(puterCalls.length,1);
+      assert.equal(puterCalls[0].prompt,'Квадратна обкладинка 3 на 3 Dark Angel Dark');
+      assert.deepEqual(puterCalls[0].options,{model:'gpt-image-2.6-sunburst',quality:'medium',ratio:{w:1,h:1},test_mode:false});
+      assert.match(await page.locator('.generated-image .notice').innerText(),/GPT Image 2.6 Sunburst/);
+      assert.equal(await page.locator('.generated-image img').evaluate(el=>el.naturalWidth),16,'Puter image must retain original dimensions');
+      assert.equal(imageRequests.length,0,'Puter must not call Cloudflare');
+      assert.ok(await page.locator('.download-image').isVisible());
+      assert.ok(await page.locator('#save-image-concept').isVisible());
+      await page.evaluate(()=>{window.__puterTest.remaining=0;});
+      await page.locator('#image-prompt').fill('Гірський пейзаж на світанку');
+      await page.locator('#generate-image').click();
+      await page.locator('#generate-cloud-image').waitFor();
+      assert.equal(await page.evaluate(()=>window.__puterTest.calls.length),1,'Exhausted quota must not send another request');
+      assert.equal(imageRequests.length,0,'Fallback must require a separate click');
+      await page.locator('#generate-cloud-image').click();
       await page.locator('.generated-image img').waitFor();
       assert.equal(imageRequests[0].prompt,'Гірський пейзаж на світанку');
       assert.equal(imageRequests[0].novaFocus,'auto');
@@ -65,6 +89,8 @@ try {
       assert.equal(imageRequests[0].smartArt,true);
       assert.equal(await page.locator('#image-prompt').inputValue(),'Гірський пейзаж на світанку');
       await page.locator('#generate-image').click();
+      await page.locator('#generate-cloud-image').waitFor();
+      await page.locator('#generate-cloud-image').click();
       await page.locator('.generated-image img').waitFor();
       assert.equal(imageRequests[1].prompt,imageRequests[0].prompt,'Repeat must not duplicate builder text');
       assert.ok(await page.locator('.download-image').isVisible());
@@ -72,6 +98,8 @@ try {
       await page.route('**/api/image',route=>route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({image:mockImage,title:'Dark Angel Dark',poster:true,aspectRatio:'1:1',seedApplied:false})}));
       await page.locator('#image-prompt').fill('Кіберпанк готівки та індустріал Денс 3 на 3 додай текст Dark Angel Dark');
       await page.locator('#generate-image').click();
+      await page.locator('#generate-cloud-image').waitFor();
+      await page.locator('#generate-cloud-image').click();
       await page.locator('.generated-image img').waitFor();
       const rendered=await page.locator('.generated-image img').evaluate(async el=>{
         await el.decode();const canvas=document.createElement('canvas');canvas.width=el.naturalWidth;canvas.height=el.naturalHeight;
