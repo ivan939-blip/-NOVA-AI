@@ -431,6 +431,28 @@ try {
     await page.locator('.nova-chat-send').click();
     await page.locator('.message.nova').last().getByText(/Не виконую інтернет-пошук/).waitFor();
     assert.equal(routedPayload,oldPayload,'Blocked research must not send a request');
+
+    await page.locator('.app-shell > nav button[data-go="home"]').click();
+    await page.locator('.nova-assistant-tile[data-go="work"]').click();
+    await page.locator('#work-task').fill('Підготуй звіт про космос');
+    await page.locator('#work-pipeline > summary').click();
+    await page.locator('#work-pipeline-topic').fill('Космос');
+    await page.locator('#work-pipeline-kind').selectOption('docx');
+    let discoveryBody;
+    await page.route('**/api/work-research',route=>{
+      discoveryBody=route.request().postDataJSON();
+      return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({status:'ok',sources:[{title:'Космос',provider:'Wikipedia',url:'https://uk.wikipedia.org/?curid=1',text:'Довідковий витяг'}]})});
+    });
+    await page.route('**/api/chat',route=>route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({answer:'# Звіт про космос\nМатеріал [1].'})}));
+    page.once('dialog',d=>d.accept());
+    await page.locator('#run-work-pipeline').click();
+    await page.locator('#download-prepared-work').waitFor();
+    assert.deepEqual(discoveryBody,{topic:'Космос'});
+    assert.match(await page.locator('#work-pipeline-steps').innerText(),/Створення файла: готово/);
+    assert.match(await page.locator('.work-plan').innerText(),/https:\/\/uk.wikipedia.org/);
+    const preparedDownload=page.waitForEvent('download');
+    await page.locator('#download-prepared-work').click();
+    assert.match((await preparedDownload).suggestedFilename(),/^NOVA-\d+\.docx$/);
     await context.close();
   }
 } finally {
