@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {onRequestPost,VISION_MODEL,VISION_FALLBACK} from '../functions/api/vision.js';
+import {onRequestPost,VISION_MODEL,VISION_FALLBACK,VISION_EXTRA} from '../functions/api/vision.js';
 const image='data:image/jpeg;base64,/9j/AA==';
 const req=(body)=>new Request('https://nova.test/api/vision',{method:'POST',body:JSON.stringify(body)});
 test('vision sends only question and image to multimodal model, not personal memory',async()=>{
@@ -33,4 +33,23 @@ test('does not bypass provider rate limit or fabricate photo descriptions',async
  let calls=0;
  const result=await onRequestPost({request:req({image,question:'Опиши'}),env:{AI:{run:async()=>{calls++;throw Object.assign(Error('rate limited'),{status:429});}}}});
  assert.equal(result.status,429);assert.equal(calls,1);
+});
+
+test('third vision provider handles documented query payload and answer field',async()=>{
+ const calls=[];
+ const response=await onRequestPost({request:req({image,question:'Опиши'}),env:{AI:{run:async(model,opts)=>{
+  calls.push(model);
+  if(model!==VISION_EXTRA)throw Object.assign(Error('Unavailable'),{status:403});
+  assert.equal(opts.task,'query');assert.equal(opts.image,image);assert.equal(opts.reasoning,false);
+  assert.match(opts.question,/Опиши/);
+  return {answer:'Опис зображення.'};
+ }}}});
+ assert.deepEqual(calls,[VISION_MODEL,VISION_FALLBACK,VISION_EXTRA]);
+ assert.deepEqual(await response.json(),{answer:'Опис зображення.'});
+});
+test('unavailable vision returns per-model diagnostics, never text-only guesses',async()=>{
+ const response=await onRequestPost({request:req({image,question:'Опиши'}),env:{AI:{run:async()=>({answer:''})}}});
+ assert.equal(response.status,502);
+ const data=await response.json();assert.equal(data.code,'VISION_UNAVAILABLE');
+ assert.equal(data.failures.length,3);assert.ok(data.failures.every(f=>f.reason==='EMPTY_RESPONSE'));
 });
