@@ -409,7 +409,7 @@ try {
     assert.match(await page.locator('.work-plan').innerText(),/Second fact/);
     assert.equal(workPayload,previousPayload);
 
-    await page.locator('.app-shell > nav button[data-go="home"]').click();
+    await page.locator('.app-shell > nav button[data-go="home"]').filter({has:page.locator('small').filter({hasText:/^Головна$/})}).click();
     await page.locator('.nova-assistant-home').waitFor({state:'visible'});
     await page.locator('.nova-assistant-tile[data-go="chat"]').click();
     await page.locator('#nova-chat-new').click();
@@ -432,7 +432,7 @@ try {
     await page.locator('.message.nova').last().getByText(/Не виконую інтернет-пошук/).waitFor();
     assert.equal(routedPayload,oldPayload,'Blocked research must not send a request');
 
-    await page.locator('.app-shell > nav button[data-go="home"]').click();
+    await page.locator('.app-shell > nav button[data-go="home"]').filter({has:page.locator('small').filter({hasText:/^Головна$/})}).click();
     await page.locator('.nova-assistant-tile[data-go="work"]').click();
     await page.locator('#work-task').fill('Підготуй звіт про космос');
     await page.locator('#work-pipeline > summary').click();
