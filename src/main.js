@@ -364,6 +364,7 @@ function saveHordeSettings(){store.set('nova-horde-settings',{quality:hordeQuali
 const providerStates={};let providerCheckBusy=false;
 function setProviderState(id,state){providerStates[id]={state,at:Date.now()};}
 let promptUndo=null;
+let translationBusy=false,translationPreview=null,translationNotice='';
 let hordeController=null,hordeProgress='';
 let studioCloudMode='economy';
 let studioEditPreset='',studioEditDetails='';
@@ -655,7 +656,7 @@ function imageEditTools(){
  return `<div class="nova-photo-tools"><b>AI-редактор фото</b><div class="nova-photo-tool-grid">${IMAGE_EDIT_PRESETS.map(x=>`<button type="button" data-photo-tool="${x.id}" aria-pressed="${x.id===studioEditPreset}" class="${x.id===studioEditPreset?'selected':''}" ${imageBusy?'disabled':''}>${esc(x.label)}</button>`).join('')}</div>${preset?`<label>Потрібна зміна<textarea id="photo-tool-details" maxlength="1000" placeholder="${esc(preset.placeholder)}" ${imageBusy?'disabled':''}>${esc(studioEditDetails)}</textarea></label><button type="button" class="secondary" id="apply-photo-tool" ${imageBusy?'disabled':''}>Підготувати опис редагування</button>`:''}<small>Інструменти готують опис для AI. Перевір його перед генерацією; модель може змінити й інші деталі. Оригінал не перезаписується.</small></div>`;
 }
 function promptToolsPanel(){
- return `<details class="nova-prompt-tools" id="studio-prompt-tools"><summary>✦ Розумний промпт та шаблони</summary><div class="nova-prompt-grid">${PROMPT_PRESETS.map(p=>`<button type="button" class="secondary" data-prompt-preset="${p.id}" ${imageBusy?'disabled':''}>${esc(p.label)}</button>`).join('')}</div><div class="nova-prompt-grid"><button type="button" class="secondary" id="enhance-image-prompt" ${imageBusy?'disabled':''}>✦ Покращити опис</button><button type="button" class="secondary" id="undo-image-prompt" ${imageBusy||!promptUndo||promptUndo.after!==imagePrompt?'disabled':''}>↶ Скасувати</button></div><small>Локальні шаблони, без AI-запиту. Перевір опис перед генерацією.</small><p id="prompt-tool-status" role="status"></p></details>`;
+ return `<details class="nova-prompt-tools" id="studio-prompt-tools"><summary>✦ Розумний промпт та шаблони</summary><div class="nova-prompt-grid">${PROMPT_PRESETS.map(p=>`<button type="button" class="secondary" data-prompt-preset="${p.id}" ${imageBusy?'disabled':''}>${esc(p.label)}</button>`).join('')}</div><div class="nova-prompt-grid"><button type="button" class="secondary" id="enhance-image-prompt" ${imageBusy?'disabled':''}>✦ Покращити опис</button><button type="button" class="secondary" id="undo-image-prompt" ${imageBusy||!promptUndo||promptUndo.after!==imagePrompt?'disabled':''}>↶ Скасувати</button></div><small>Локальні шаблони, без AI-запиту. Перевір опис перед генерацією.</small><p id="prompt-tool-status" role="status"></p><button type="button" class="secondary" id="translate-image-prompt" ${imageBusy||translationBusy?'disabled':''}>${translationBusy?'Перекладаю…':'Перекласти англійською'}</button><small>Переклад через Cloudflare AI витрачає частину його безкоштовної квоти. Надсилається лише опис, не фото. Не вводь приватні дані.</small><div id="translation-preview">${translationPreview&&translationPreview.original===imagePrompt?`<label>Англійський опис<textarea id="translated-prompt" maxlength="1800">${esc(translationPreview.text)}</textarea></label><button type="button" class="secondary" id="apply-translated-prompt">Використати переклад</button><button type="button" class="secondary" id="discard-translated-prompt">Залишити оригінал</button>`:''}</div><p id="translation-notice" role="status">${esc(translationNotice)}</p></details>`;
 }
 function imageVariationPanel(){
  if(!imageResultPrompt||imageResultOwner!=='image')return '';
@@ -1515,16 +1516,42 @@ function bind(){
   $('#clear-persona')?.addEventListener('click',()=>switchCharacter(null));
   const promptInput=$('#image-prompt');
   function syncPromptUndo(){const undo=$('#undo-image-prompt');if(undo)undo.disabled=imageBusy||!promptUndo||promptUndo.after!==imagePrompt;}
-  promptInput?.addEventListener('input',e=>{imagePrompt=e.target.value;promptUndo=null;syncPromptUndo();});
+  function clearTranslation(){translationPreview=null;translationNotice='';const preview=$('#translation-preview');if(preview)preview.replaceChildren();const notice=$('#translation-notice');if(notice)notice.textContent='';}
+  promptInput?.addEventListener('input',e=>{imagePrompt=e.target.value;promptUndo=null;clearTranslation();syncPromptUndo();});
+  const openPromptTools=()=>{render();const panel=$('#studio-prompt-tools');if(panel)panel.open=true;};
+  $('#translate-image-prompt')?.addEventListener('click',async()=>{
+   if(!promptInput||imageBusy||translationBusy)return;
+   const original=promptInput.value;
+   if(!original.trim()){translationNotice='Спочатку введи опис.';openPromptTools();return;}
+   if(!/[а-яіїєґ]/iu.test(original)){translationNotice='Опис не містить кирилиці. Переклад не потрібен.';openPromptTools();return;}
+   if(!confirm('Надіслати опис до Cloudflare AI для перекладу англійською? Переклад використовує частину квоти.'))return;
+   translationBusy=true;translationPreview=null;translationNotice='';openPromptTools();
+   const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),30000);
+   try{
+    const res=await fetch(import.meta.env.BASE_URL+'api/translate-prompt',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({prompt:original}),signal:controller.signal});
+    const data=await res.json();
+    if(!res.ok)throw Error(typeof data.error==='string'?data.error:'Переклад недоступний.');
+    if(typeof data.translation!=='string'||!data.translation.trim()||data.translation.length>1800)throw Error('Некоректний переклад.');
+    if(imagePrompt===original){translationPreview={original,text:data.translation};translationNotice='Перевір переклад, особливо назви та точні написи.';}
+   }catch(e){if(imagePrompt===original)translationNotice=e.name==='AbortError'?'Час перекладу вичерпано. Оригінал збережено.':e.message||'Переклад недоступний.';}
+   finally{clearTimeout(timer);translationBusy=false;if(active==='image')openPromptTools();}
+  });
+  $('#translated-prompt')?.addEventListener('input',e=>{if(translationPreview)translationPreview.text=e.target.value;});
+  $('#apply-translated-prompt')?.addEventListener('click',()=>{
+   if(imageBusy||!translationPreview||translationPreview.original!==imagePrompt)return;
+   const next=translationPreview.text.trim();if(!next||next.length>1800)return;
+   promptUndo={before:imagePrompt,after:next};imagePrompt=next;clearTranslation();openPromptTools();
+  });
+  $('#discard-translated-prompt')?.addEventListener('click',()=>{clearTranslation();openPromptTools();});
   function applyTool(id){
     if(!promptInput||imageBusy)return;
     const status=$('#prompt-tool-status');
-    try{const before=promptInput.value,after=applyPromptTool(before,id);if(after===before){if(status)status.textContent='Цей шаблон уже є в описі.';return;}promptUndo={before,after};imagePrompt=after;promptInput.value=after;syncPromptUndo();if(status)status.textContent='Опис оновлено. Перевір його перед генерацією.';}
+    try{const before=promptInput.value,after=applyPromptTool(before,id);if(after===before){if(status)status.textContent='Цей шаблон уже є в описі.';return;}promptUndo={before,after};imagePrompt=after;promptInput.value=after;clearTranslation();syncPromptUndo();if(status)status.textContent='Опис оновлено. Перевір його перед генерацією.';}
     catch(error){if(status)status.textContent=error.message;}
   }
   document.querySelectorAll('[data-prompt-preset]').forEach(b=>b.onclick=()=>applyTool(b.dataset.promptPreset));
   $('#enhance-image-prompt')?.addEventListener('click',()=>applyTool('enhance'));
-  $('#undo-image-prompt')?.addEventListener('click',()=>{if(!promptInput||imageBusy||!promptUndo||promptUndo.after!==imagePrompt)return;imagePrompt=promptUndo.before;promptInput.value=imagePrompt;promptUndo=null;syncPromptUndo();const status=$('#prompt-tool-status');if(status)status.textContent='Попередній опис відновлено.';});
+  $('#undo-image-prompt')?.addEventListener('click',()=>{if(!promptInput||imageBusy||!promptUndo||promptUndo.after!==imagePrompt)return;imagePrompt=promptUndo.before;promptInput.value=imagePrompt;promptUndo=null;clearTranslation();syncPromptUndo();const status=$('#prompt-tool-status');if(status)status.textContent='Попередній опис відновлено.';});
   document.querySelectorAll('[data-photo-tool]').forEach(b=>b.onclick=()=>{
     if(imageBusy||!imageReference)return;
     studioEditPreset=b.dataset.photoTool;studioEditDetails='';render();$('#photo-tool-details')?.focus();
