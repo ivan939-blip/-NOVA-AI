@@ -357,7 +357,10 @@ let imageError = '';
 let imagePrompt = '';
 let studioRatio='auto', studioExport='png', studioResolution='auto', studioArtStyle='auto', studioHighQuality=false;
 let studioProvider='cloudflare';
-let hordeQuality='balanced',hordeModel='',hordeModels=[],hordeModelsBusy=false,hordeModelsNotice='';
+const savedHorde=store.get('nova-horde-settings',{});
+let hordeQuality=HORDE_QUALITY.some(([id])=>id===savedHorde?.quality)?savedHorde.quality:'balanced',hordeModel=typeof savedHorde?.model==='string'&&savedHorde.model.length<=120?savedHorde.model:'',hordeModels=[],hordeModelsBusy=false,hordeModelsNotice='';
+let hordeFit=savedHorde?.fit==='contain'?'contain':'cover';
+function saveHordeSettings(){store.set('nova-horde-settings',{quality:hordeQuality,model:hordeModel,fit:hordeFit});}
 const providerStates={};let providerCheckBusy=false;
 function setProviderState(id,state){providerStates[id]={state,at:Date.now()};}
 let promptUndo=null;
@@ -673,12 +676,12 @@ async function checkImageProviders(){
  ]);}finally{providerCheckBusy=false;if(active==='image'){render();const p=$('#studio-provider-status');if(p)p.open=true;}}
 }
 function hordeSettingsPanel(){
- return `<div class="nova-prompt-tools nova-horde-settings"><b>Налаштування AI Horde</b><label>Режим якості<select id="horde-quality" ${imageBusy?'disabled':''}>${HORDE_QUALITY.map(([id,label])=>`<option value="${id}" ${hordeQuality===id?'selected':''}>${label}</option>`).join('')}</select></label><label>Модель<select id="horde-model" ${imageBusy||hordeModelsBusy?'disabled':''}><option value="">Автоматичний вибір</option>${hordeModels.map(m=>`<option value="${esc(m.name)}" ${m.name===hordeModel?'selected':''}>${esc(m.name)} · ${m.count} вик.</option>`).join('')}</select></label><button type="button" class="secondary" id="refresh-horde-models" ${imageBusy||hordeModelsBusy?'disabled':''}>${hordeModelsBusy?'Завантажую…':'Оновити список моделей'}</button><small role="status">${esc(hordeModelsNotice||'Список популярних моделей із доступними виконавцями. Вища якість може збільшити чергу; сервер може знизити параметри безкоштовного запиту.')}</small></div>`;
+ return `<div class="nova-prompt-tools nova-horde-settings"><b>Налаштування AI Horde</b><label>Режим якості<select id="horde-quality" ${imageBusy?'disabled':''}>${HORDE_QUALITY.map(([id,label])=>`<option value="${id}" ${hordeQuality===id?'selected':''}>${label}</option>`).join('')}</select></label><label>Модель<select id="horde-model" ${imageBusy||hordeModelsBusy?'disabled':''}><option value="">Автоматичний вибір</option>${hordeModel&&!hordeModels.some(m=>m.name===hordeModel)?`<option value="${esc(hordeModel)}" selected>${esc(hordeModel)} · збережена (не перевірено)</option>`:''}${hordeModels.map(m=>`<option value="${esc(m.name)}" ${m.name===hordeModel?'selected':''}>${m.recommended?'★ ':''}${esc(m.name)} · ${m.count} вик.</option>`).join('')}</select></label><label>Підгонка пропорцій<select id="horde-fit" ${imageBusy?'disabled':''}><option value="cover" ${hordeFit==='cover'?'selected':''}>Без смуг · легке обрізання</option><option value="contain" ${hordeFit==='contain'?'selected':''}>Увесь кадр · можливі поля</option></select></label><button type="button" class="secondary" id="refresh-horde-models" ${imageBusy||hordeModelsBusy?'disabled':''}>${hordeModelsBusy?'Завантажую…':'Оновити список моделей'}</button><small role="status">${esc(hordeModelsNotice||'Список популярних моделей із доступними виконавцями. Вища якість може збільшити чергу; сервер може знизити параметри безкоштовного запиту.')}</small></div>`;
 }
 async function refreshHordeModels(){
  if(hordeModelsBusy||imageBusy)return;
  hordeModelsBusy=true;hordeModelsNotice='';render();
- try{const models=await listHordeModels();hordeModels=models;if(!models.some(m=>m.name===hordeModel))hordeModel='';hordeModelsNotice=models.length?'Знайдено моделей: '+models.length+'. Доступність може змінитися.':'Підбірка моделей порожня. Доступний автоматичний вибір.';}
+ try{const models=await listHordeModels();hordeModels=models;if(!models.some(m=>m.name===hordeModel)){hordeModel='';saveHordeSettings();}hordeModelsNotice=models.length?'Знайдено моделей: '+models.length+'. Доступність може змінитися.':'Підбірка моделей порожня. Доступний автоматичний вибір.';}
  catch(error){hordeModelsNotice=error.message||'Не вдалося оновити моделі.';}
  finally{hordeModelsBusy=false;if(active==='image')render();}
 }
@@ -727,7 +730,7 @@ function bindNovaHome(){
 }
 // FLUX Schnell returns a fixed-size image. Export a real 9:16 PNG by
 // center-cropping to the requested aspect ratio, then resizing to 1080x1920.
-async function formatImagePortrait916(source, title='', poster=false, aspectRatio='9:16', titleStyle='classic', resolution='auto'){
+async function formatImagePortrait916(source, title='', poster=false, aspectRatio='9:16', titleStyle='classic', resolution='auto', fit='contain'){
   const image=new Image();image.src=source;await image.decode();
   const [width,height]=studioDimensions(aspectRatio,resolution);
   const canvas=document.createElement('canvas');canvas.width=width;canvas.height=height;
@@ -738,7 +741,7 @@ async function formatImagePortrait916(source, title='', poster=false, aspectRati
   // Use edge-to-edge blurred fill rather than cropping the subject.
   const cover=Math.max(width/sw,height/sh),contain=Math.min(width/sw,height/sh);
   const draw=(scale)=>context.drawImage(image,(width-sw*scale)/2,(height-sh*scale)/2,sw*scale,sh*scale);
-  if(Math.abs(sw/sh-width/height)>.001){
+  if(fit==='cover'){draw(cover);}else if(Math.abs(sw/sh-width/height)>.001){
     context.fillStyle='#100a1d';context.fillRect(0,0,width,height);
     context.save();context.filter='blur(42px)';draw(cover*1.12);context.restore();
     draw(contain);
@@ -1032,7 +1035,7 @@ async function generateImage(provider='auto'){
     try{
       const result=await generateHorde(prompt,{aspectRatio:selectedRatio,artStyle,quality:hordeQuality,model:hordeModel,signal:controller.signal,onProgress:message=>{hordeProgress=message;const el=$('#horde-progress');if(el)el.textContent=message;}});
       if(controller.signal.aborted)throw new DOMException('Aborted','AbortError');
-      const source=await formatImagePortrait916(result.source,'',false,result.ratio,'classic',resolution);
+      const source=await formatImagePortrait916(result.source,'',false,result.ratio,'classic',resolution,hordeFit);
       if(controller.signal.aborted)throw new DOMException('Aborted','AbortError');
       const [width,height]=studioDimensions(result.ratio,resolution);
       commitImageResult(source,'AI Horde · '+result.model,result.ratio,result.ratio+' · '+width+' × '+height,false);
@@ -1536,8 +1539,9 @@ function bind(){
   $('#studio-export')?.addEventListener('change',e=>{studioExport=['png','jpg','webp'].includes(e.target.value)?e.target.value:'png';});
   $('#studio-resolution')?.addEventListener('change',e=>{studioResolution=['hd','fhd','qhd'].includes(e.target.value)?e.target.value:'auto';});
   $('#studio-style')?.addEventListener('change',e=>{studioArtStyle=['photo','gothic','cyberpunk','fantasy','anime','render3d'].includes(e.target.value)?e.target.value:'auto';});
-  $('#horde-quality')?.addEventListener('change',e=>{if(HORDE_QUALITY.some(([id])=>id===e.target.value))hordeQuality=e.target.value;});
-  $('#horde-model')?.addEventListener('change',e=>{hordeModel=hordeModels.some(m=>m.name===e.target.value)?e.target.value:'';});
+  $('#horde-quality')?.addEventListener('change',e=>{if(HORDE_QUALITY.some(([id])=>id===e.target.value)){hordeQuality=e.target.value;saveHordeSettings();}});
+  $('#horde-model')?.addEventListener('change',e=>{hordeModel=hordeModels.some(m=>m.name===e.target.value)?e.target.value:'';saveHordeSettings();});
+  $('#horde-fit')?.addEventListener('change',e=>{hordeFit=e.target.value==='contain'?'contain':'cover';saveHordeSettings();});
   $('#refresh-horde-models')?.addEventListener('click',refreshHordeModels);
   $('#studio-provider')?.addEventListener('change',e=>{studioProvider=['puter','horde'].includes(e.target.value)?e.target.value:'cloudflare';studioHighQuality=false;imageCloudFallback=false;imageError='';render();});
   $('#studio-cloud-mode')?.addEventListener('change',e=>{studioCloudMode=e.target.value==='professional'?'professional':'economy';});

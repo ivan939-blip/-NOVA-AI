@@ -7,8 +7,8 @@ function abortError(){return new DOMException('Aborted','AbortError');}
 function delay(ms,signal){return new Promise((resolve,reject)=>{if(signal?.aborted){reject(abortError());return;}const timer=setTimeout(()=>{signal?.removeEventListener('abort',stop);resolve();},ms);function stop(){clearTimeout(timer);reject(abortError());}signal?.addEventListener('abort',stop,{once:true});});}
 export const HORDE_QUALITY=Object.freeze([['fast','Швидко'],['balanced','Баланс'],['high','Детальніше']].map(Object.freeze));
 const QUALITY={
- fast:{steps:15,sizes:{'1:1':[384,384],'9:16':[320,512],'16:9':[512,320]}},
- balanced:{steps:20,sizes:{'1:1':[512,512],'9:16':[384,640],'16:9':[640,384]}},
+ fast:{steps:15,sizes:{'1:1':[384,384],'9:16':[320,576],'16:9':[576,320]}},
+ balanced:{steps:20,sizes:{'1:1':[512,512],'9:16':[384,704],'16:9':[704,384]}},
  high:{steps:28,sizes:{'1:1':[768,768],'9:16':[576,1024],'16:9':[1024,576]}}
 };
 const modelName=name=>typeof name==='string'&&name.length>0&&name.length<=120&&!/[\u0000-\u001f\u007f]/.test(name);
@@ -22,7 +22,7 @@ export async function listHordeModels({fetcher=fetch,signal}={}){
  return data.filter(x=>x&&modelName(x.name)&&Number.isFinite(x.count)&&x.count>0&&/^(stable.diffusion|sdxl|flux|dreamshaper|realistic.vision|deliberate|juggernaut|albedobase|animagine|openjourney|anything)/i.test(x.name)&&!/nsfw|porn|xxx|hentai|explicit/i.test(x.name))
  .sort((a,b)=>b.count-a.count||a.name.localeCompare(b.name))
  .filter(x=>{if(seen.has(x.name))return false;seen.add(x.name);return true;})
- .slice(0,25).map(x=>({name:x.name,count:x.count}));
+ .slice(0,25).map(x=>({name:x.name,count:x.count,recommended:/^(realistic.vision|juggernaut|albedobase)/i.test(x.name)}));
 }
 export function hordePayload(prompt,{aspectRatio,artStyle,quality='balanced',model=''}={}){
  const text=String(prompt).trim();if(!text||text.length>1800)throw Error('Введи опис до 1800 символів.');
