@@ -168,6 +168,7 @@ try {
       assert.match(await page.locator('.generated-image .notice:not(#image-autosave-status)').innerText(),/GPT Image 2.6 Sunburst/);
       assert.equal(await page.locator('.generated-image img').evaluate(el=>el.naturalWidth),16,'Puter image must retain original dimensions');
       assert.equal(imageRequests.length,0,'Puter must not call Cloudflare');
+      assert.match(await page.locator('#studio-provider-status .nova-provider-status-row').filter({hasText:'Puter'}).textContent(),/Остання генерація успішна/);
       assert.ok(await page.locator('.download-image').isVisible());
       assert.ok(await page.locator('#save-image-concept').isVisible());
       assert.match(await page.locator('#image-autosave-status').innerText(),/Автоматично збережено/);
@@ -239,6 +240,7 @@ try {
       await page.locator('#generate-cloud-image').waitFor();
       assert.equal(await page.evaluate(()=>window.__puterTest.calls.length),2,'Exhausted quota must not send another request');
       assert.equal(imageRequests.length,0,'Fallback must require a separate click');
+      assert.match(await page.locator('#studio-provider-status .nova-provider-status-row').filter({hasText:'Puter'}).textContent(),/нестачу квоти/);
       assert.equal(await page.locator('.generated-image img').getAttribute('src'),priorImage,'Quota failure must preserve the previous image');
       await page.locator('#generate-cloud-image').click();
       await waitForImage();
