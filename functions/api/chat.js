@@ -1,4 +1,5 @@
 import { memoryPrompt, historyPrompt, knownName } from '../../src/personal-memory.js';
+import { researchWeb, webResearchPrompt } from '../../src/web-research.js';
 import { documentPrompt, researchWikipedia, researchPrompt } from '../../src/assistant-tools.js';
 import { songPackageRequested, SONG_PACKAGE_INSTRUCTION, parseSongPackage, formatSongPackage } from '../../src/song-package.js';
 
@@ -86,9 +87,9 @@ export async function onRequestPost({ request, env }) {
     ? `Користувач добровільно зберіг локальні слова та вирази для стилю розмови: ${styleMemory.join(', ')}. Сприймай їх лише як стилістичні підказки: не повторюй образи, мову ненависті, погрози або персональні дані й не стверджуй, що навчаєшся назавжди.`
     : '';
   const voicePrompt = voiceMode ? 'Це жива голосова розмова. Відповідай природно українською, зазвичай 1–3 короткими реченнями. Без Markdown, списків, емодзі та довгих вступів. Якщо потрібна докладна відповідь, дай її на прохання користувача.' : '';
-  const research = body.research === true ? await researchWikipedia(messages.at(-1).content) : null;
+  const research = body.research === true ? await researchWeb(messages.at(-1).content) : null;
   const songPackage = !voiceMode && !research && !body.attachment && songPackageRequested(messages);
-  const modelMessages = [{ role: 'system', content: [voiceMode&&!body.attachment&&body.research!==true?VOICE_SYSTEM_PROMPT:SYSTEM_PROMPT, voicePrompt, personaPrompt, adultTonePrompt, styleMemoryPrompt, memoryPrompt(body.personalMemory), profilePrompt(body.personalProfile), historyPrompt(body.relatedHistory), documentPrompt(body.attachment), researchPrompt(research), songPackage ? SONG_PACKAGE_INSTRUCTION : ''].filter(Boolean).join('\n\n') }, ...messages];
+  const modelMessages = [{ role: 'system', content: [voiceMode&&!body.attachment&&body.research!==true?VOICE_SYSTEM_PROMPT:SYSTEM_PROMPT, voicePrompt, personaPrompt, adultTonePrompt, styleMemoryPrompt, memoryPrompt(body.personalMemory), profilePrompt(body.personalProfile), historyPrompt(body.relatedHistory), documentPrompt(body.attachment), webResearchPrompt(research), songPackage ? SONG_PACKAGE_INSTRUCTION : ''].filter(Boolean).join('\n\n') }, ...messages];
   const wantsStream = !voiceMode && !research && !songPackage && body.stream !== false;
   const models = chooseModels({voiceMode,songPackage,research:!!research,attachment:!!body.attachment,text:messages.at(-1).content,allowReasoning:env.NOVA_REASONING_DISABLED!=='true'});
   let lastError;
@@ -120,7 +121,7 @@ export async function onRequestPost({ request, env }) {
         failures.push({model,reason:truncated?'TRUNCATED_SONG':'INVALID_SONG_FORMAT'});
         continue;
       }
-      if (answer) return json({ answer, ...(truncated ? {truncated:true} : {}), ...(research ? { researchStatus: research.status, sources: research.sources.map(({title,url})=>({title,url})) } : {}) });
+      if (answer) return json({ answer, ...(truncated ? {truncated:true} : {}), ...(research ? { researchStatus: research.status, sources: research.sources.map(({title,url,provider,date,dateKind})=>({title,url,provider,date,dateKind})) } : {}) });
       lastError = new Error('AI_EMPTY_RESPONSE');
       failures.push({ model, reason: 'EMPTY_RESPONSE' });
     } catch (error) {
