@@ -131,16 +131,25 @@ public class MainActivity extends BridgeActivity {
       }
     }
     @JavascriptInterface public String saveImage(String dataUrl) {
+      Uri uri = null;
+      ContentResolver resolver = getContentResolver();
       try {
-        if(dataUrl == null || !dataUrl.startsWith("data:image/")) return "INVALID_IMAGE";
+        if(dataUrl == null || dataUrl.length() > 24000100) return "INVALID_IMAGE";
         int comma = dataUrl.indexOf(',');
-        if(comma < 0 || !dataUrl.substring(0,comma).contains(";base64")) return "INVALID_IMAGE";
+        if(comma < 0) return "INVALID_IMAGE";
+        String header = dataUrl.substring(0,comma);
+        String mime, ext;
+        if("data:image/jpeg;base64".equals(header)){mime="image/jpeg";ext=".jpg";}
+        else if("data:image/png;base64".equals(header)){mime="image/png";ext=".png";}
+        else if("data:image/webp;base64".equals(header)){mime="image/webp";ext=".webp";}
+        else return "INVALID_IMAGE";
         byte[] bytes = Base64.decode(dataUrl.substring(comma+1),Base64.DEFAULT);
-        if(bytes.length == 0 || bytes.length > 18000000) return "INVALID_IMAGE";
-        String mime = dataUrl.startsWith("data:image/jpeg") ? "image/jpeg" : "image/png";
-        String ext = mime.equals("image/jpeg") ? ".jpg" : ".png";
-        String filename = "NOVA-AI-" + System.currentTimeMillis() + ext;
-        ContentResolver resolver = getContentResolver();
+        if(bytes.length < 12 || bytes.length > 18000000) return "INVALID_IMAGE";
+        android.graphics.BitmapFactory.Options options = new android.graphics.BitmapFactory.Options();
+        options.inJustDecodeBounds = true;
+        android.graphics.BitmapFactory.decodeByteArray(bytes,0,bytes.length,options);
+        if(options.outWidth <= 0 || options.outHeight <= 0 || !mime.equals(options.outMimeType)) return "INVALID_IMAGE";
+        String filename = "NOVA-AI-" + System.currentTimeMillis() + "-" + java.util.UUID.randomUUID().toString().substring(0,8) + ext;
         ContentValues values = new ContentValues();
         values.put(MediaStore.Images.Media.DISPLAY_NAME,filename);
         values.put(MediaStore.Images.Media.MIME_TYPE,mime);
@@ -148,19 +157,22 @@ public class MainActivity extends BridgeActivity {
           values.put(MediaStore.Images.Media.RELATIVE_PATH,Environment.DIRECTORY_PICTURES+"/NOVA AI");
           values.put(MediaStore.Images.Media.IS_PENDING,1);
         }
-        Uri uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI,values);
+        uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI,values);
         if(uri == null) return "SAVE_FAILED";
         try(OutputStream stream = resolver.openOutputStream(uri)){
           if(stream == null) throw new Exception("Cannot open image destination");
           stream.write(bytes);
-        }catch(Exception e){resolver.delete(uri,null,null);throw e;}
+        }
         if(Build.VERSION.SDK_INT >= 29){
           ContentValues ready = new ContentValues();
           ready.put(MediaStore.Images.Media.IS_PENDING,0);
-          resolver.update(uri,ready,null,null);
+          if(resolver.update(uri,ready,null,null)!=1) throw new Exception("Cannot publish image");
         }
         return "OK";
-      }catch(Exception error){return "SAVE_FAILED";}
+      }catch(Exception error){
+        if(uri!=null)try{resolver.delete(uri,null,null);}catch(Exception ignored){}
+        return "SAVE_FAILED";
+      }
     }
     @JavascriptInterface public String getUkrainianVoices() {
       org.json.JSONArray result = new org.json.JSONArray();
