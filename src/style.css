@@ -651,3 +651,5 @@
 .nova-prompt-tools #translation-preview:empty{display:none}.nova-prompt-tools #translation-preview label{display:block;margin-top:10px}.nova-prompt-tools #translated-prompt{width:100%;min-height:110px;box-sizing:border-box}.nova-prompt-tools #translation-notice:empty{display:none}.nova-prompt-tools #translate-image-prompt{margin:8px 0}
 
 .nova-local-controls input[type=range]{min-height:32px;touch-action:pan-y}.nova-local-controls label{color:#f0d3dc}.nova-local-controls output{font-variant-numeric:tabular-nums;color:#ffa9bc}.nova-local-controls select{font-size:16px;color-scheme:dark}
+
+.nova-face-editor .nova-local-preview img{display:block;max-width:100%;max-height:50vh;object-fit:contain}.nova-face-editor [data-consent]{accent-color:#e94b67;margin-right:8px}.nova-face-editor button:disabled{opacity:.5}.nova-face-editor header b{font-size:16px}
