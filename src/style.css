@@ -615,3 +615,12 @@
  background:linear-gradient(160deg,#310b15,#0c0508 55%,#260a11) padding-box,linear-gradient(160deg,#f8c6b5,#7b3138 30%,#ff5555 75%,#ffddc3) border-box;
  border-color:transparent;box-shadow:inset 0 1px 2px #ffe3c966,0 -2px 13px #d9243c55;
 }
+
+/* Full-screen Image Studio viewer; independent of the approved home artwork. */
+.nova-image-viewer{position:fixed;inset:0;margin:0;padding:0;width:100%;max-width:none;height:100%;max-height:none;border:0;background:#080509;color:#fff;overflow:hidden}
+.nova-image-viewer[open]{display:flex;flex-direction:column}
+.nova-image-viewer::backdrop{background:#080509}
+.nova-viewer-toolbar{display:flex;justify-content:center;gap:8px;padding:calc(10px + env(safe-area-inset-top,0px)) 10px 10px;flex:0 0 auto;background:#180a10}
+.nova-viewer-toolbar button{min-width:44px;min-height:44px;padding:8px 12px;border:1px solid #74323e;border-radius:10px;background:#31121a;color:#fff;font-size:18px;cursor:pointer}
+.nova-viewer-scroll{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;padding-bottom:env(safe-area-inset-bottom,0px)}
+.nova-viewer-scroll img{display:block;max-width:none;max-height:none;height:auto;margin:auto;object-fit:contain}
