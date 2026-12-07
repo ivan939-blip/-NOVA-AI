@@ -47,3 +47,5 @@ test('selected style is added without replacing original prompt',async()=>{
  const sdk={auth:{getMonthlyUsage:async()=>({allowanceInfo:{remaining:100}})},ai:{txt2img:async(p)=>{assert.match(p,/^red car/);assert.match(p,/Anime illustration/);return {src:'data:image/png;base64,AA=='};}}};
  await generatePuter(sdk,'red car',{artStyle:'anime'});
 });
+
+test('Puter low balance wording permits manual fallback',()=>{assert.equal(puterError({message:'Low Balance: Your account does not have enough funding'}).fallback,true);});

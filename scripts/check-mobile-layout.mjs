@@ -106,6 +106,7 @@ try {
     assert.ok(await page.locator('.nova-image-studio label:has(#image-reference-file)').isVisible(),'AI reference picker must be visible');
     assert.ok(await page.locator('.nova-image-studio label:has(#local-photo-file)').isVisible(),'Local editor picker must be visible');
     assert.ok(await page.locator('#generate-image').isVisible());
+    assert.equal(await page.locator('#studio-provider').inputValue(),'cloudflare','Default generation must not open Puter billing');
     await page.locator('#image-prompt').fill('Гірський пейзаж на світанку');
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'Image Studio must not overflow horizontally');
     if(width===393){
@@ -134,7 +135,8 @@ try {
         window.puter={auth:{isSignedIn:()=>true,getMonthlyUsage:async()=>({allowanceInfo:{remaining:window.__puterTest.remaining}})},ai:{txt2img:async(prompt,options)=>{window.__puterTest.calls.push({prompt,options});return {src:source};}}};
       },mockImage);
       await page.route('**/api/image',route=>{imageRequests.push(route.request().postDataJSON());return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({image:mockImage,seedApplied:true})});});
-      // Exercise the default Puter path before exhausting its mocked quota.
+      // Exercise explicitly selected Puter before exhausting its mocked quota.
+      await page.locator('#studio-provider').selectOption('puter');
       // Text generation must start without a confirmation dialog.
       const unexpectedDialogs=[];
       const onUnexpectedDialog=async d=>{unexpectedDialogs.push(d.message());await d.dismiss();};

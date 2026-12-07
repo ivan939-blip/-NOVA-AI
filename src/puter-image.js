@@ -12,7 +12,7 @@ export function puterError(error){
   if(error instanceof PuterUnavailable)return {fallback:true,message:error.message};
   const info=[error?.code,error?.errorCode,error?.error,error?.message,error?.msg].filter(x=>typeof x==='string').join(' ');
   if(/moderation|safety|content.policy|content.filter/i.test(info))return {fallback:false,message:'Модель відхилила опис. Зміни його та спробуй знову.'};
-  if(/insufficient_funds|quota|allowance|subscription_required|card_verification_required|payment_required/i.test(info))return {fallback:true,message:'Puter повідомив про нестачу квоти або необхідність оплати. Не додавай платіжні дані.'};
+  if(/insufficient.funds|low.balance|not enough funding|quota|allowance|subscription.required|card.verification.required|payment.required/i.test(info))return {fallback:true,message:'Puter повідомив про нестачу квоти або необхідність оплати. Не додавай платіжні дані.'};
   if(/popup_blocked|auth_window_closed|unsupported_origin/i.test(info))return {fallback:false,message:'Вхід у Puter не завершено. Спробуй у Chrome.'};
   return {fallback:false,message:'Puter не завершив генерацію. Автоматичних повторів немає. Спробуй пізніше.'};
 }
