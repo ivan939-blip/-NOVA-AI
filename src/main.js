@@ -1487,8 +1487,38 @@ function openCharacterPortrait(name){
  dialog.append(title,img,close);document.body.append(dialog);dialog.addEventListener('close',()=>dialog.remove(),{once:true});dialog.showModal();
 }
 function characterCardHTML(p,custom=false){
- const photo=characterPhoto(p.name),id=characterIdentity({name:p.name});
- return '<article class="nova-character-card"><div class="nova-character-card-art">'+(photo?'<img class="'+bundledPortraitClass(p.name,photo).trim()+'" src="'+esc(photo)+'" alt="'+esc(p.name)+'"/>':'<span style="background:'+esc(id.color)+'">'+esc(id.icon)+'</span>')+'</div><div class="nova-character-card-copy"><h3>'+esc(p.name)+'</h3><strong>'+esc(p.intro)+'</strong><p>'+esc(p.bio)+'</p><small>'+esc(p.skills)+'</small><button class="primary" '+(custom?'data-custom-character="'+esc(p.id)+'"':'data-character="'+esc(p.name)+'" data-intro="'+esc(p.intro)+'"')+'>Відкрити чат</button>'+(photo?'<button type="button" class="secondary" data-character-view="'+esc(p.name)+'">Переглянути портрет</button>':'')+(p.name!=='NOVA'?'<div class="nova-character-actions"><label class="secondary">Обрати фото<input hidden type="file" accept="image/jpeg,image/png,image/webp" data-character-photo="'+esc(p.name)+'"></label>'+(p.portraitPrompt?'<button type="button" class="secondary" data-character-generate="'+esc(p.name)+'">Створити портрет AI</button>':'')+(storedPortrait(p.name)&&bundledCharacterPhoto(p.name)?'<button type="button" class="secondary" data-character-photo-toggle="'+esc(p.name)+'">'+(prefersSavedCharacterPhoto(p.name)?'Показати стандартний портрет':'Показати збережений портрет')+'</button>':storedPortrait(p.name)?'<button type="button" class="secondary" data-character-reset="'+esc(p.name)+'">Скинути портрет</button>':'')+'</div>':'')+(custom?'<button class="secondary" data-delete-character="'+esc(p.id)+'">Видалити персонажа</button>':'')+'<p role="status" class="nova-character-status"></p></div></article>';
+ const photo=characterPhoto(p.name),id=characterIdentity({name:p.name}),name=esc(p.name);
+ const chatAction=custom?'data-custom-character="'+esc(p.id)+'"':'data-character="'+name+'" data-intro="'+esc(p.intro)+'"';
+ const saved=storedPortrait(p.name);
+ const photoToggle=saved&&bundledCharacterPhoto(p.name)
+  ? `<button type="button" class="secondary" data-character-photo-toggle="${name}">${prefersSavedCharacterPhoto(p.name)?'Показати стандартний портрет':'Показати збережений портрет'}</button>`
+  : saved?`<button type="button" class="secondary" data-character-reset="${name}">Скинути портрет</button>`:'';
+ return `<article class="nova-character-card">
+  <div class="nova-character-card-overview">
+   <div class="nova-character-card-art">${photo
+    ? `<img src="${esc(photo)}" alt="${name}"/>`
+    : `<span style="background:${esc(id.color)}">${esc(id.icon)}</span>`}</div>
+   <div class="nova-character-card-copy">
+    <h3>${name}</h3><strong>${esc(p.intro)}</strong><p>${esc(p.bio)}</p><small>${esc(p.skills)}</small>
+   </div>
+  </div>
+  <div class="nova-character-card-controls">
+   <div class="nova-character-card-buttons">
+    <button class="primary" ${chatAction}>Відкрити чат</button>
+    ${photo?`<button type="button" class="secondary" data-character-view="${name}">Переглянути портрет</button>`:''}
+   </div>
+   ${p.name!=='NOVA'?`<details class="nova-character-portrait-options">
+    <summary>Налаштування портрета</summary>
+    <div class="nova-character-actions">
+     <label class="secondary">Обрати фото<input hidden type="file" accept="image/jpeg,image/png,image/webp" data-character-photo="${name}"></label>
+     ${p.portraitPrompt?`<button type="button" class="secondary" data-character-generate="${name}">Створити портрет AI</button>`:''}
+     ${photoToggle}
+    </div>
+   </details>`:''}
+   ${custom?`<button class="secondary" data-delete-character="${esc(p.id)}">Видалити персонажа</button>`:''}
+   <p role="status" class="nova-character-status"></p>
+  </div>
+ </article>`;
 }
 function bindCharacterPortraits(){
  document.querySelectorAll('[data-character-view]').forEach(b=>b.onclick=()=>openCharacterPortrait(b.dataset.characterView));

@@ -1,4 +1,4 @@
-const CACHE='nova-v11';
+const CACHE='nova-v12';
 // Vite fingerprints the manifest and icon at build time. Cache the stable shell
 // here; fetched fingerprinted assets are cached by the network-first handler.
 const ASSETS=['./','./index.html'];

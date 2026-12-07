@@ -271,6 +271,13 @@ try {
       assert.ok((await portrait.getAttribute('src')).endsWith('/characters/'+name.toLowerCase()+'.jpg'),'Bundled '+name+' portrait');
       await portrait.evaluate(img=>img.decode());
       assert.deepEqual(await portrait.evaluate(img=>[img.naturalWidth,img.naturalHeight]),[name==='VEX'?865:864,1536]);
+      assert.ok(await portrait.evaluate(img=>{
+        const art=img.parentElement.getBoundingClientRect();
+        const copy=img.closest('.nova-character-card').querySelector('.nova-character-card-copy').getBoundingClientRect();
+        const poster=img.getBoundingClientRect();
+        return Math.abs(art.top-copy.top)<1 && Math.abs(art.height-poster.height)<1 &&
+          Math.abs(poster.height-poster.width*img.naturalHeight/img.naturalWidth)<1;
+      }),'Portrait aligns with the heading and fills its frame without cropping');
       await page.locator('[data-character-view="'+name+'"]').click();
       const preview=page.locator('.nova-character-portrait-dialog');
       const image=preview.locator('img');
@@ -281,8 +288,10 @@ try {
       await preview.getByRole('button',{name:'Закрити'}).click();
     }
     const lunaToggle=page.locator('[data-character-photo-toggle="LUNA"]');
+    await page.locator('.nova-character-card').filter({has:lunaToggle}).locator('summary').click();
     await lunaToggle.click();
     await page.locator('.nova-character-card-art img[alt="LUNA"][src^="data:image/png;base64,"]').waitFor();
+    await page.locator('.nova-character-card').filter({has:lunaToggle}).locator('summary').click();
     await lunaToggle.click();
     await page.locator('.nova-character-card-art img[alt="LUNA"][src$="/characters/luna.jpg"]').waitFor();
     assert.match(await page.locator('.nova-character-card').filter({hasText:'LUNA'}).innerText(),/Suno/);
