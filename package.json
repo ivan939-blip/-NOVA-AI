@@ -13,7 +13,10 @@
     "preview": "vite preview",
     "video:local": "node local-video-server.mjs",
     "desktop:dev": "electron .",
-    "desktop:pack": "electron-builder --win portable --x64 --publish never"
+    "desktop:pack": "electron-builder --win portable --x64 --publish never",
+    "prepare:pdf": "node scripts/prepare-pdf-runtime.mjs",
+    "prebuild": "npm run prepare:pdf",
+    "predev": "npm run prepare:pdf"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.98.0",
@@ -27,9 +30,23 @@
   "build": {
     "appId": "ai.nova.studio",
     "productName": "NOVA AI",
-    "directories": { "output": "release" },
-    "files": ["electron/**/*", "package.json"],
-    "extraResources": [{ "from": "public/nova-heroine.png", "to": "nova-heroine.png" }],
-    "win": { "target": ["portable"] }
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "electron/**/*",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "public/nova-heroine.png",
+        "to": "nova-heroine.png"
+      }
+    ],
+    "win": {
+      "target": [
+        "portable"
+      ]
+    }
   }
 }
