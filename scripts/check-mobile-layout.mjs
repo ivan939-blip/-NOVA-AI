@@ -107,7 +107,7 @@ try {
     assert.ok(await page.locator('.nova-image-studio label:has(#image-reference-file)').isVisible(),'AI reference picker must be visible');
     assert.ok(await page.locator('.nova-image-studio label:has(#local-photo-file)').isVisible(),'Local editor picker must be visible');
     assert.ok(await page.locator('#generate-image').isVisible());
-    await page.locator('.nova-prompt-tools summary').click();
+    await page.locator('#studio-prompt-tools summary').click();
     await page.locator('#image-prompt').fill('Замок з текстом NOVA');
     await page.locator('[data-prompt-preset="cover"]').click();
     const enhanced=await page.locator('#image-prompt').inputValue();
@@ -119,7 +119,7 @@ try {
     await page.locator('#enhance-image-prompt').click();
     assert.ok((await page.locator('#image-prompt').inputValue()).endsWith('Замок з текстом NOVA'));
     await page.locator('#image-prompt').fill('');
-    await page.locator('.nova-prompt-tools summary').click();
+    await page.locator('#studio-prompt-tools summary').click();
     assert.equal(await page.locator('#studio-provider').inputValue(),'cloudflare','Default generation must not open Puter billing');
     assert.equal(await page.locator('#studio-cloud-mode').inputValue(),'economy');
     await page.locator('#image-prompt').fill('Гірський пейзаж на світанку');

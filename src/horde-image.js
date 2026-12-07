@@ -5,12 +5,33 @@ const HEADERS={'apikey':'0000000000','Client-Agent':'NOVA-AI:1.0:github.com/ivan
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 function abortError(){return new DOMException('Aborted','AbortError');}
 function delay(ms,signal){return new Promise((resolve,reject)=>{if(signal?.aborted){reject(abortError());return;}const timer=setTimeout(()=>{signal?.removeEventListener('abort',stop);resolve();},ms);function stop(){clearTimeout(timer);reject(abortError());}signal?.addEventListener('abort',stop,{once:true});});}
-export function hordePayload(prompt,{aspectRatio,artStyle}={}){
+export const HORDE_QUALITY=Object.freeze([['fast','Швидко'],['balanced','Баланс'],['high','Детальніше']].map(Object.freeze));
+const QUALITY={
+ fast:{steps:15,sizes:{'1:1':[384,384],'9:16':[320,512],'16:9':[512,320]}},
+ balanced:{steps:20,sizes:{'1:1':[512,512],'9:16':[384,640],'16:9':[640,384]}},
+ high:{steps:28,sizes:{'1:1':[768,768],'9:16':[576,1024],'16:9':[1024,576]}}
+};
+const modelName=name=>typeof name==='string'&&name.length>0&&name.length<=120&&!/[\u0000-\u001f\u007f]/.test(name);
+export async function listHordeModels({fetcher=fetch,signal}={}){
+ const res=await timedFetch(fetcher,BASE+'/status/models?type=image',{credentials:'omit',cache:'no-store'},signal,10000);
+ if(!res.ok)throw Error('Не вдалося отримати список моделей AI Horde.');
+ const data=await res.json();
+ if(!Array.isArray(data))throw Error('AI Horde повернув некоректний список моделей.');
+ // Show a curated list of general-purpose models, ordered by online worker count.
+ const seen=new Set();
+ return data.filter(x=>x&&modelName(x.name)&&Number.isFinite(x.count)&&x.count>0&&/^(stable.diffusion|sdxl|flux|dreamshaper|realistic.vision|deliberate|juggernaut|albedobase|animagine|openjourney|anything)/i.test(x.name)&&!/nsfw|porn|xxx|hentai|explicit/i.test(x.name))
+ .sort((a,b)=>b.count-a.count||a.name.localeCompare(b.name))
+ .filter(x=>{if(seen.has(x.name))return false;seen.add(x.name);return true;})
+ .slice(0,25).map(x=>({name:x.name,count:x.count}));
+}
+export function hordePayload(prompt,{aspectRatio,artStyle,quality='balanced',model=''}={}){
  const text=String(prompt).trim();if(!text||text.length>1800)throw Error('Введи опис до 1800 символів.');
  const ratio=['1:1','9:16','16:9'].includes(aspectRatio)?aspectRatio:imageRatio(text);
- const [width,height]=({'1:1':[512,512],'9:16':[384,640],'16:9':[640,384]})[ratio];
+ const settings=Object.hasOwn(QUALITY,quality)?QUALITY[quality]:QUALITY.balanced;
+ const [width,height]=settings.sizes[ratio];
+ if(model&&!modelName(model))throw Error('Некоректна назва моделі AI Horde.');
  const style=studioStyle(artStyle);
- return {ratio,body:{prompt:[text,style].filter(Boolean).join(', '),params:{width,height,steps:20,n:1},nsfw:false,censor_nsfw:true, trusted_workers:true,shared:false,r2:true,allow_downgrade:true}};
+ return {ratio,body:{prompt:[text,style].filter(Boolean).join(', '),params:{width,height,steps:settings.steps,n:1},...(model?{models:[model]}:{}),nsfw:false,censor_nsfw:true, trusted_workers:true,shared:false,r2:true,allow_downgrade:true}};
 }
 export function hordeImageSource(value){
  if(typeof value!=='string'||value.length>24*1024*1024)throw Error('AI Horde не повернув коректне зображення.');
@@ -43,8 +64,8 @@ export async function resolveHordeImage(value,{fetcher=fetch,signal}={}){
  }
  return hordeImageSource(value);
 }
-export async function generateHorde(prompt,{aspectRatio,artStyle,signal,onProgress=()=>{},fetcher=fetch,sleep=delay}={}){
- const {body,ratio}=hordePayload(prompt,{aspectRatio,artStyle});
+export async function generateHorde(prompt,{aspectRatio,artStyle,quality,model,signal,onProgress=()=>{},fetcher=fetch,sleep=delay}={}){
+ const {body,ratio}=hordePayload(prompt,{aspectRatio,artStyle,quality,model});
  let id='',completed=false;
  async function request(path,options={}){
   if(signal?.aborted)throw abortError();
