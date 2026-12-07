@@ -2,6 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { onRequestPost, onRequest } from '../functions/api/image.js';
 
+const PNG_BASE64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aWZkAAAAASUVORK5CYII=';
+const PNG_URL = 'data:image/png;base64,' + PNG_BASE64;
+const PNG_BYTES = () => Uint8Array.from(atob(PNG_BASE64), c => c.charCodeAt(0));
 const makeRequest = (body) => new Request('https://nova.test/api/image', {
   method: 'POST', headers: { 'Content-Type': 'application/json' }, body
 });
@@ -54,11 +57,11 @@ test('returns base64 image data from FLUX without sending unsupported seed', asy
       assert.equal(options.steps, 4);
       assert.equal(options.seed, undefined);
       assert.match(options.prompt, /Follow every explicit detail/);
-      return { image: 'YWJj' };
+      return { image: PNG_BASE64 };
     } }
   });
   assert.equal(res.status, 200);
-  const body=await res.json(); assert.equal(body.image, 'data:image/jpeg;base64,YWJj'); assert.equal(body.seed,12345); assert.equal(body.seedApplied,false); assert.equal(body.strictPromptApplied,true);
+  const body=await res.json(); assert.equal(body.image, PNG_URL); assert.equal(body.seed,12345); assert.equal(body.seedApplied,false); assert.equal(body.strictPromptApplied,true);
 });
 
 test('adds the selected NOVA Director art direction to image generation', async () => {
@@ -66,7 +69,7 @@ test('adds the selected NOVA Director art direction to image generation', async 
     AI: { run: async (_model, options) => {
       assert.match(options.prompt, /electric neon cyberpunk aura/);
       assert.match(options.prompt, /expansive environmental composition/);
-      return { image: 'YWJj' };
+      return { image: PNG_BASE64 };
     } }
   });
   assert.equal(res.status, 200);
@@ -78,7 +81,7 @@ test('preserves a requested English human subject without replacing her with a f
       AI: { run: async (_model, options) => {
         assert.match(options.prompt, /SUBJECT IDENTITY LOCK/);
         assert.match(options.prompt, /normal human face/);
-        return { image: 'YWJj' };
+        return { image: PNG_BASE64 };
       } }
     });
     assert.equal(res.status, 200);
@@ -89,7 +92,7 @@ test('does not add the human-subject instruction to unrelated words', async () =
   const res = await post(JSON.stringify({ prompt: 'a womanhood symbol on a castle wall' }), {
     AI: { run: async (_model, options) => {
       assert.doesNotMatch(options.prompt, /SUBJECT IDENTITY LOCK/);
-      return { image: 'YWJj' };
+      return { image: PNG_BASE64 };
     } }
   });
   assert.equal(res.status, 200);
@@ -100,7 +103,7 @@ test('does not send unsupported seed to FLUX Schnell', async () => {
   const res=await post(JSON.stringify({prompt:'moon',seed:42}),{AI:{run:async (_model,options)=>{
     calls++;
     assert.equal(options.seed,undefined);
-    return {image:'YWJj'};
+    return {image:PNG_BASE64};
   }}});
   const body=await res.json();
   assert.equal(res.status,200);
@@ -111,9 +114,9 @@ test('does not send unsupported seed to FLUX Schnell', async () => {
 
 test('uses FLUX reference model for a valid uploaded image', async () => {
   const res = await post(JSON.stringify({ prompt: 'turn image 0 into a violet portrait', referenceImage: 'data:image/jpeg;base64,YWJj', presentation:'feminine', preserveFace:true }), {
-    AI: { run: async (model, options) => { assert.equal(model, '@cf/black-forest-labs/flux-2-klein-4b'); assert.ok(options.multipart.body); assert.match(options.multipart.contentType, /multipart\/form-data/); const form=await new Response(options.multipart.body,{headers:{'content-type':options.multipart.contentType}}).formData(); assert.match(form.get('prompt'),/same person/); assert.match(form.get('prompt'),/feminine presentation/); assert.equal(form.get('guidance'),'5'); assert.match(form.get('seed'),/^\d+$/); return { image: 'YWJj' }; } }
+    AI: { run: async (model, options) => { assert.equal(model, '@cf/black-forest-labs/flux-2-klein-4b'); assert.ok(options.multipart.body); assert.match(options.multipart.contentType, /multipart\/form-data/); const form=await new Response(options.multipart.body,{headers:{'content-type':options.multipart.contentType}}).formData(); assert.match(form.get('prompt'),/same person/); assert.match(form.get('prompt'),/feminine presentation/); assert.equal(form.get('guidance'),'5'); assert.match(form.get('seed'),/^\d+$/); return { image: PNG_BASE64 }; } }
   });
-  const body = await res.json(); assert.equal(res.status, 200); assert.equal(body.referenceUsed, true); assert.equal(body.presentationApplied,'feminine'); assert.equal(body.preserveFaceApplied,true); assert.equal(body.image, 'data:image/jpeg;base64,YWJj');
+  const body = await res.json(); assert.equal(res.status, 200); assert.equal(body.referenceUsed, true); assert.equal(body.presentationApplied,'feminine'); assert.equal(body.preserveFaceApplied,true); assert.equal(body.image, PNG_URL);
 });
 
 test('rejects unsafe reference formats before invoking AI', async () => {
@@ -122,7 +125,7 @@ test('rejects unsafe reference formats before invoking AI', async () => {
 });
 
 test('requires 18+ mode for adult prompts and blocks minor or reference misuse', async () => {
-  const env={AI:{run:async()=>({image:'YWJj'})}};
+  const env={AI:{run:async()=>({image:PNG_BASE64})}};
   const required=await post(JSON.stringify({prompt:'erotic portrait'}),env);
   assert.equal(required.status,403); assert.equal((await required.json()).code,'ADULT_MODE_REQUIRED');
   const minor=await post(JSON.stringify({prompt:'nude teenager',adultMode:true}),env);
@@ -141,7 +144,7 @@ test('uses an original photorealistic model instruction for a non-explicit 18+ c
       assert.match(options.prompt, /original, fictional model character age 25 or older/);
       assert.match(options.prompt, /masculine presentation/);
       assert.match(options.prompt, /photorealistic cinematic editorial photography/);
-      return { image: 'YWJj' };
+      return { image: PNG_BASE64 };
     } }
   });
   assert.equal(res.status, 200);
@@ -152,7 +155,7 @@ test('does not mistake non-explicit wording for an explicit adult request', asyn
     AI: { run: async (_model, options) => {
       assert.match(options.prompt, /fictional model character age 25 or older/);
       assert.doesNotMatch(options.prompt, /consenting adult/);
-      return { image: 'YWJj' };
+      return { image: PNG_BASE64 };
     } }
   });
   assert.equal(res.status, 200);
@@ -170,18 +173,18 @@ test('reports a clear provider restriction for a rejected explicit adult request
 
 test('converts binary image output to base64', async () => {
   const res = await post(JSON.stringify({ prompt: 'moonlit castle' }), {
-    AI: { run: async () => new Uint8Array([97, 98, 99]) }
+    AI: { run: async () => PNG_BYTES() }
   });
   assert.equal(res.status, 200);
-  assert.equal((await res.json()).image, 'data:image/png;base64,YWJj');
+  assert.equal((await res.json()).image, PNG_URL);
 });
 
 test('converts stream image output to base64', async () => {
   const res = await post(JSON.stringify({ prompt: 'moonlit castle' }), {
-    AI: { run: async () => new ReadableStream({ start(controller) { controller.enqueue(new Uint8Array([97, 98, 99])); controller.close(); } }) }
+    AI: { run: async () => new ReadableStream({ start(controller) { controller.enqueue(PNG_BYTES()); controller.close(); } }) }
   });
   assert.equal(res.status, 200);
-  assert.equal((await res.json()).image, 'data:image/png;base64,YWJj');
+  assert.equal((await res.json()).image, PNG_URL);
 });
 
 test('returns a safe 502 if model fails or output is unsupported', async () => {
@@ -210,7 +213,7 @@ test('Ukrainian cyberpunk lettering request gets poster composition and exact ti
     assert.match(options.prompt,/typeset separately/);
     assert.doesNotMatch(options.prompt,/intimate portrait composition/);
     assert.doesNotMatch(options.prompt,/Dark Angel Dark/);
-    return {image:'YWJj'};
+    return {image:PNG_BASE64};
   }}});
   assert.equal(res.status,200);
   const body=await res.json();
@@ -223,7 +226,7 @@ test('quoted title preserves Unicode and case without removing following scene',
   const res=await post(JSON.stringify({prompt:'Кіберпанк, додай напис «Темний Ангел», місто під дощем'}),{AI:{run:async (_model,options)=>{
     assert.match(options.prompt,/місто під дощем/);
     assert.doesNotMatch(options.prompt,/Темний Ангел/);
-    return {image:'YWJj'};
+    return {image:PNG_BASE64};
   }}});
   assert.equal((await res.json()).title,'Темний Ангел');
 });
@@ -232,7 +235,7 @@ test('ordinary landscape does not force portrait or add text', async () => {
   const res=await post(JSON.stringify({prompt:'Карпатські гори на світанку'}),{AI:{run:async (_model,options)=>{
     assert.doesNotMatch(options.prompt,/intimate portrait composition|typeset separately/);
     assert.match(options.prompt,/Карпатські гори/);
-    return {image:'YWJj'};
+    return {image:PNG_BASE64};
   }}});
   const body=await res.json();
   assert.equal(body.title,'');assert.equal(body.poster,false);assert.equal(body.focusApplied,'auto');
@@ -244,7 +247,7 @@ test('explicit portrait and full-body composition remain available', async () =>
     ['людина у повний зріст','portrait','fullbody',/MANDATORY FULL BODY/]
   ]){
     const res=await post(JSON.stringify({prompt,novaFocus}),{AI:{run:async (_model,options)=>{
-      assert.match(options.prompt,pattern);return {image:'YWJj'};
+      assert.match(options.prompt,pattern);return {image:PNG_BASE64};
     }}});
     assert.equal((await res.json()).focusApplied,expected);
   }
@@ -260,7 +263,7 @@ test('exact Ukrainian music cover request recognizes typo, genre, square ratio a
     assert.match(options.prompt,/Electronic dance music/);
     assert.match(options.prompt,/black feathered wings/);
     assert.match(options.prompt,/No soldiers, tactical armor/);
-    return {image:'YWJj'};
+    return {image:PNG_BASE64};
   }}});
   assert.equal(res.status,200);
   const body=await res.json();assert.equal(body.aspectRatio,'1:1');assert.equal(body.title,'Dark Angel Dark');
@@ -270,13 +273,13 @@ test('explicit subject is not replaced by a title-derived angel', async () => {
   const res=await post(JSON.stringify({prompt:'Кіберпанк, червоний автомобіль, 3:3, додай текст Dark Angel Dark'}),{AI:{run:async (_model,options)=>{
     assert.match(options.prompt,/червоний автомобіль/);
     assert.doesNotMatch(options.prompt,/Central symbolic motif/);
-    return {image:'YWJj'};
+    return {image:PNG_BASE64};
   }}});
   assert.equal((await res.json()).aspectRatio,'1:1');
 });
 test('recognizes explicit horizontal ratio and music cover default', async () => {
   for(const [prompt,ratio] of [['замок 16:9','16:9'],['обкладинка індустріал денс','1:1'],['місто 9 на 16','9:16']]){
-    const res=await post(JSON.stringify({prompt}),{AI:{run:async()=>({image:'YWJj'})}});
+    const res=await post(JSON.stringify({prompt}),{AI:{run:async()=>({image:PNG_BASE64})}});
     assert.equal((await res.json()).aspectRatio,ratio);
   }
 });
@@ -288,7 +291,7 @@ test('professional cover uses Lucid Origin native square dimensions and seed', a
     assert.equal(options.width,1024);assert.equal(options.height,1024);
     assert.equal(options.seed,73);assert.equal(options.steps,24);
     assert.match(options.prompt,/Premium professionally art-directed cover/);
-    return {image:'YWJj'};
+    return {image:PNG_BASE64};
   }}});
   const data=await res.json();assert.equal(res.status,200);assert.equal(data.imageModel,'Leonardo Lucid Origin');assert.equal(data.titleStyle,'metallic');assert.equal(data.seedApplied,true);
 });
@@ -297,7 +300,7 @@ test('cover fallback is limited to model availability and is disclosed', async (
   const calls=[];
   const res=await post(JSON.stringify({prompt:'cyberpunk poster with text Night'}),{AI:{run:async (model)=>{
     calls.push(model);if(calls.length===1)throw Error('No such model');
-    return {image:'YWJj'};
+    return {image:PNG_BASE64};
   }}});
   assert.equal(res.status,200);assert.deepEqual(calls,['@cf/leonardo/lucid-origin','@cf/black-forest-labs/flux-1-schnell']);
   const data=await res.json();assert.match(data.imageModel,/резерв/);assert.equal(data.seedApplied,false);
@@ -316,7 +319,7 @@ test('removes natural language location phrase but preserves title spelling', as
   const res=await post(JSON.stringify({prompt}),{AI:{run:async (_model,options)=>{
     assert.match(options.prompt,/black feathered wings/);
     assert.doesNotMatch(options.prompt,/Fark Angel Dark|на картинку/);
-    return {image:'YWJj'};
+    return {image:PNG_BASE64};
   }}});
   assert.equal(res.status,200);
   const body=await res.json();assert.equal(body.title,'Fark Angel Dark');assert.equal(body.aspectRatio,'1:1');
@@ -331,7 +334,7 @@ test('art planner expands the actual title and preserves exact overlay separatel
       return {response:'A lone black wolf stands on a rocky ridge beneath a luminous moon, with distant gothic ruins and rich blue light.'};
     }
     assert.match(options.prompt,/A lone black wolf/);
-    return {image:'YWJj'};
+    return {image:PNG_BASE64};
   }}});
   const data=await res.json();assert.equal(res.status,200);assert.equal(data.title,'Вовк Одинак');assert.equal(data.artPlanApplied,true);
   assert.equal(calls.length,2);
@@ -340,7 +343,7 @@ test('unavailable planner falls back to the local brief, not a fake AI plan', as
   let calls=0;
   const res=await post(JSON.stringify({prompt:'Готична обкладинка, напиши Dark Angel Dark',smartArt:true}),{AI:{run:async (_model,options)=>{
     if(++calls===1)throw Error('model unavailable');
-    assert.match(options.prompt,/black feathered wings/);return {image:'YWJj'};
+    assert.match(options.prompt,/black feathered wings/);return {image:PNG_BASE64};
   }}});
   assert.equal(res.status,200);assert.equal((await res.json()).artPlanApplied,false);
 });
@@ -362,7 +365,7 @@ test('recognizes the exact screenshot request with з текстом and uses sm
     assert.equal(options.width,1024);assert.equal(options.height,1024);
     assert.match(options.prompt,/black feathered wings/);
     assert.match(options.prompt,/typeset separately/);
-    return {image:'YWJj'};
+    return {image:PNG_BASE64};
   }}});
   assert.equal(res.status,200);
   const data=await res.json();
@@ -375,22 +378,22 @@ test('recognizes the exact screenshot request with з текстом and uses sm
 
 test('accepts common Ukrainian title wording and exact case', async () => {
   for(const command of ['з текстом','із текстом','з написом','із заголовком','з назвою','нанеси заголовок','розмісти назву']){
-    const res=await post(JSON.stringify({prompt:'Готична обкладинка '+command+' «Dark Angel Dark»'}),{AI:{run:async()=>({image:'YWJj'})}});
+    const res=await post(JSON.stringify({prompt:'Готична обкладинка '+command+' «Dark Angel Dark»'}),{AI:{run:async()=>({image:PNG_BASE64})}});
     assert.equal((await res.json()).title,'Dark Angel Dark',command);
   }
 });
 test('square industrial dance artwork uses cover model even without title', async () => {
   const res=await post(JSON.stringify({prompt:'Кіберпанк індустріал денс 3 на 3'}),{AI:{run:async(model)=>{
-    assert.equal(model,'@cf/leonardo/lucid-origin');return {image:'YWJj'};
+    assert.equal(model,'@cf/leonardo/lucid-origin');return {image:PNG_BASE64};
   }}});
   const data=await res.json();assert.equal(res.status,200);assert.equal(data.poster,true);assert.equal(data.title,'');
 });
 
 test('manual ratio overrides prompt and sets native cover dimensions',async()=>{
- const res=await post(JSON.stringify({prompt:'квадратна обкладинка',aspectRatio:'16:9'}),{AI:{run:async(model,options)=>{assert.equal(options.width,1152);assert.equal(options.height,648);assert.match(options.prompt,/Horizontal 16:9 composition/);return {image:'YWJj'};}}});
+ const res=await post(JSON.stringify({prompt:'квадратна обкладинка',aspectRatio:'16:9'}),{AI:{run:async(model,options)=>{assert.equal(options.width,1152);assert.equal(options.height,648);assert.match(options.prompt,/Horizontal 16:9 composition/);return {image:PNG_BASE64};}}});
  assert.equal(res.status,200);assert.equal((await res.json()).aspectRatio,'16:9');
 });
 
 test('manual style reaches Cloudflare without replacing subject',async()=>{
- const res=await post(JSON.stringify({prompt:'red car',artStyle:'gothic'}),{AI:{run:async(_model,options)=>{assert.match(options.prompt,/^red car/);assert.match(options.prompt,/Gothic visual aesthetic/);return {image:'YWJj'};}}});assert.equal(res.status,200);
+ const res=await post(JSON.stringify({prompt:'red car',artStyle:'gothic'}),{AI:{run:async(_model,options)=>{assert.match(options.prompt,/^red car/);assert.match(options.prompt,/Gothic visual aesthetic/);return {image:PNG_BASE64};}}});assert.equal(res.status,200);
 });
