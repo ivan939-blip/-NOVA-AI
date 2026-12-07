@@ -1,5 +1,5 @@
 // User-controlled, device-local personal memory. Automatic capture requires an explicit opt-in; never infer facts.
-export const MEMORY_LIMIT = 50;
+export const MEMORY_LIMIT = 200;
 export const MEMORY_ITEM_LIMIT = 240;
 export function normalizeMemory(value) {
   if (!Array.isArray(value)) return [];
@@ -147,4 +147,48 @@ export function recoverNameCandidate(conversations){
     }
   }
   return null;
+}
+
+
+export const MEMORY_CATEGORIES=Object.freeze({all:'Усі спогади',identity:'Особисті факти',preferences:'Вподобання',projects:'Проєкти',style:'Спілкування',other:'Інші нотатки'});
+export function memoryCategory(note){
+ const s=String(note??'').trim();
+ if(nameFromNote(s)||/^(?:мене звати|моє ім[’'ʼ]я|називай мене|я живу|я народився|я народилася|мій вік)/iu.test(s))return 'identity';
+ if(/^(?:я\s+)?(?:працюю над|розробляю|створюю|мій про[єе]кт|моя мета|наступний етап)/iu.test(s))return 'projects';
+ if(/^(?:відтепер|надалі|завжди|відповідай|спілкуйся|говори|пиши|не жартуй)/iu.test(s))return 'style';
+ if(/^(?:я\s+)?(?:люблю|не люблю|цікавлюся|захоплююся|віддаю перевагу|волію|мені (?:не )?подобається|мій улюблений|моя улюблена)/iu.test(s))return 'preferences';
+ return 'other';
+}
+export function searchMemory(notes,query='',category='all'){
+ const q=String(query).trim().toLocaleLowerCase('uk-UA');
+ return normalizeMemory(notes).filter(n=>(category==='all'||memoryCategory(n)===category)&&(!q||n.toLocaleLowerCase('uk-UA').includes(q)));
+}
+export function relevantMemory(notes,query,limit=24){
+ const items=normalizeMemory(notes).filter(n=>!secretLike(n));
+ const q=String(query??'');
+ const terms=words(q);
+ const general=/що (?:ти )?(?:про мене (?:знаєш|пам[’'ʼ]ятаєш)|(?:знаєш|пам[’'ʼ]ятаєш) про мене)|що я люблю|мої вподобання|мої про[єе]кти/iu.test(q);
+ const wanted=/про[єе]кт/iu.test(q)?'projects':/люблю|вподобан/iu.test(q)?'preferences':'';
+ const rank=items.map((note,i)=>{const category=memoryCategory(note);return {note,i,score:(nameFromNote(note)?100:0)+(category==='style'?20:0)+(wanted===category?15:0)+words(note).filter(w=>terms.includes(w)).length*5};});
+ const selected=rank.filter(r=>general||r.score>0).sort((a,b)=>b.score-a.score||b.i-a.i).slice(0,Math.max(1,Math.min(40,limit)));
+ return selected.sort((a,b)=>a.i-b.i).map(r=>r.note);
+}
+export function exportMemory(notes){
+ return JSON.stringify({format:'nova-memory',version:1,notes:normalizeMemory(notes).filter(n=>!secretLike(n))},null,2);
+}
+export function importMemory(current,raw){
+ const original=normalizeMemory(current);
+ if(typeof raw!=='string'||raw.length>250000)throw Error('Резервна копія завелика.');
+ let data;try{data=JSON.parse(raw);}catch{throw Error('Некоректний JSON.');}
+ if(data?.format!=='nova-memory'||data.version!==1||!Array.isArray(data.notes)||data.notes.length>MEMORY_LIMIT)throw Error('Непідтримуваний формат резервної копії NOVA.');
+ let notes=original.slice(),added=0,skipped=0;
+ for(const fact of data.notes){
+  // Import cannot silently replace a confirmed name or contradict a current note.
+  if(typeof fact!=='string'||(nameFromNote(fact)&&knownName(notes))){skipped++;continue;}
+  const opposite=fact.trim().match(/^(?:я\s+)?(не люблю|люблю)\s+(.+?)[.!]?$/iu);
+  if(opposite&&notes.some(n=>{const old=n.match(/^(?:я\s+)?(не люблю|люблю)\s+(.+?)[.!]?$/iu);return old&&old[1].toLowerCase()!==opposite[1].toLowerCase()&&old[2].trim().toLowerCase()===opposite[2].trim().toLowerCase();})){skipped++;continue;}
+  const result=addMemory(notes,fact);
+  if(result.status==='added'){notes=result.items;added++;}else skipped++;
+ }
+ return {notes,added,skipped};
 }
