@@ -808,6 +808,8 @@ async function askNOVA(text, options={}) {
   options={...options,research:route.tool==='research'};
   const speaker=characterIdentity(activeCharacter).name;
   const initialCount=messages.length;
+  const requestChatId=activeConversationId;
+  const endpoint=options.attachment?.kind==='image'?'vision':'chat';
   const requestVoiceSession=voiceConversationMode?voiceSessionId:null;
   if(voiceConversationMode){setVoicePhase('thinking');setVoiceNotice('Питання надіслано. Чекаю відповідь AI…');}
   chatBusy=true;
@@ -858,7 +860,7 @@ async function askNOVA(text, options={}) {
       .map(m=>({role:m.role==='nova'?'assistant':'user',content:String(m.text).slice(0,voiceConversationMode?500:2000)}));
     const payload={messages:[...history,{role:'user',content:text}],attachment:options.attachment||undefined,research:options.research===true,autoResearch:autoResearchEnabled,stream:!voiceConversationMode,voiceMode:voiceConversationMode,personalMemory:relevantMemory(personalMemory,memoryQuery(text,messages)),personalProfile:normalizeProfile(store.get(PROFILE_KEY,null)),relatedHistory:recallEnabled?recallHistory(characterChats(conversations,activeCharacter),activeConversationId,memoryQuery(text,messages)):[],persona:characterDescription(activeCharacter),adultTone:Boolean(adult&&adultTone),styleMemory:adult&&adultTone&&adultLearning?adultVocabulary:undefined};
     const requestChat=stream=>fetch(`${import.meta.env.BASE_URL}api/chat`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...payload,stream}),signal:controller.signal});
-    const result=options.attachment?.kind==='image'?await fetch(`${import.meta.env.BASE_URL}api/vision`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({question:text,image:options.attachment.image}),signal:controller.signal}):await requestChat(payload.stream);
+    const result=endpoint==='vision'?await fetch(`${import.meta.env.BASE_URL}api/vision`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({question:text,image:options.attachment.image}),signal:controller.signal}):await requestChat(payload.stream);
 
     if(!result.ok) {
       const raw=await result.text();
@@ -886,7 +888,7 @@ async function askNOVA(text, options={}) {
         reply.text+=chunk;
         if(replyEl){const scroller=replyEl.closest('.messages');const follow=scroller&&scroller.scrollHeight-scroller.scrollTop-scroller.clientHeight<90;replyEl.innerHTML=renderAnswerMarkdown(reply.text);if(follow)scroller.scrollTop=scroller.scrollHeight;}
       };
-      let terminal=false;
+      let terminal=false,streamFailure=null;
       const parseEvent=(event)=>{
         const data=event.split(/\r?\n/).filter(line=>line.startsWith('data:')).map(line=>line.slice(5).trim()).join('\n');
         if(!data)return;
@@ -909,14 +911,16 @@ async function askNOVA(text, options={}) {
           buffer=events.pop()||'';
           for(const event of events){parseEvent(event);if(terminal)break;}
         }
-      }finally{void reader.cancel().catch(()=>{});}
+      }catch(error){streamFailure=error;}finally{void reader.cancel().catch(()=>{});}
       if(!reply.text.trim()){
+        if(controller.signal.aborted)throw streamFailure||new DOMException('Aborted','AbortError');
+        if(streamFailure&&/\b(?:429|3040|3036)\b|rate.limit|quota/i.test(streamFailure.message||''))throw streamFailure;
         // Retry only an empty stream; never replace already-visible partial output.
         const retry=await requestChat(false);
         const data=await retry.json();
         if(!retry.ok||typeof data.answer!=='string'||!data.answer.trim())throw Error(data.error||'Модель не повернула відповідь після повторної спроби.');
         reply.text=data.answer;reply.truncated=data.truncated===true;reply.sources=validResearchSources(data.sources);
-      }
+      }else if(streamFailure){reply.truncated=true;throw streamFailure;}
     } else {
       const data=await result.json();
       if(turn?.interrupted)return;
@@ -928,10 +932,11 @@ async function askNOVA(text, options={}) {
     const detail=error?.name==='AbortError'
       ? `Час очікування вичерпано (${voiceConversationMode?45:90} секунд). AI-сервер не завершив відповідь.`
       : error?.message?.includes('Failed to fetch')
-        ? 'Не вдалося з’єднатися з /api/chat. Перевір інтернет і адресу розгортання.'
+        ? 'Не вдалося з’єднатися з /api/'+endpoint+'. Перевір інтернет і повтори запит.'
         : `Помилка AI: ${error?.message || 'невідома помилка'}`;
+    if(options.attachment&&activeConversationId===requestChatId&&active==='chat'&&!pendingAttachment){pendingAttachment=options.attachment;}
     if(reply) {reply.failed=true;reply.text=reply.text ? `${reply.text}\n\nДІАГНОСТИКА: ${detail}` : `ДІАГНОСТИКА: ${detail}`;}
-    else messages.push({role:'nova',failed:true,text:`ДІАГНОСТИКА: FRONTEND_REQUEST_FAILED. ${detail}`});
+    else messages.push({role:'nova',failed:true,text:`ДІАГНОСТИКА: ${endpoint==='vision'?'VISION_REQUEST_FAILED':'CHAT_REQUEST_FAILED'}. ${detail}${options.attachment&&pendingAttachment===options.attachment?' Вкладення залишено для повторної спроби.':''}`});
   } finally {
     clearTimeout(timeout);
     if(voiceRequest===turn)voiceRequest=null;
