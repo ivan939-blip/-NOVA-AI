@@ -268,6 +268,18 @@ try {
     await page.locator('.message.nova .nova-answer-content').filter({hasText:'Фіолетовий квадрат.'}).waitFor();
     assert.equal(visionPayload.question,'Що на фото?');
     assert.deepEqual(Object.keys(visionPayload).sort(),['image','question']);
+
+    await page.route('**/api/vision',route=>route.abort('failed'),{times:1});
+    await page.locator('#nova-chat-toolbox > summary').click();
+    await page.locator('#nova-chat-file').setInputFiles({name:'retry.png',mimeType:'image/png',buffer:Buffer.from(png,'base64')});
+    await page.locator('#nova-chat-photo-preview').waitFor({state:'visible'});
+    await page.locator('#chat-input').fill('Повтори аналіз');
+    await page.locator('.nova-chat-send').click();
+    await page.locator('.message.nova').last().getByText(/VISION_REQUEST_FAILED/).waitFor();
+    assert.match(await page.locator('.message.nova').last().innerText(),/api\/vision/);
+    await page.locator('#nova-chat-photo-preview').waitFor({state:'visible'});
+    await page.locator('#nova-remove-attachment').click();
+
     assert.equal(requests.length,2,'Photo must not go to ordinary text model');
 
     await page.locator('#nova-chat-toolbox > summary').click();
