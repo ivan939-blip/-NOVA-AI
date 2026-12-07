@@ -395,3 +395,14 @@
 
 /* Compact Image Studio; scoped to the generator, not the home screen. */
 .nova-image-studio .page-head{margin:0 0 14px}.nova-image-studio .page-head h2{font-size:26px}.nova-image-studio #image-prompt{min-height:112px;margin-bottom:12px}.nova-image-studio .image-picker{margin-bottom:5px}.nova-image-studio .image-reference-help{margin:5px 0 10px}.nova-image-studio #generate-image{margin-top:4px;min-height:48px}
+
+/* Bundled character posters: keep faces readable in narrow cards and avatars.
+   The full poster is available in a separate, uncropped preview. */
+.nova-character-card-art img.bundled-character-nova,.nova-character-card-art img.bundled-character-nyx,.nova-character-card-art img.bundled-character-vex{object-position:25% 25%}
+.nova-character-avatar.bundled-character-nova,.nova-character-avatar.bundled-character-nyx,.nova-character-avatar.bundled-character-vex,.nova-chat-portrait.bundled-character-nova{object-view-box:inset(0% 40% 40% 0%)}
+.nova-character-avatar.bundled-character-luna{object-view-box:inset(4% 10% 34% 10%)}
+.nova-character-portrait-dialog{width:min(94vw,640px);max-height:92dvh;padding:12px;border:1px solid #9963bc;border-radius:16px;background:#160e21;color:#f3e5ff;overflow:auto}
+.nova-character-portrait-dialog::backdrop{background:#08050de8}
+.nova-character-portrait-dialog h2{margin:0 0 8px}
+.nova-character-portrait-dialog img{display:block;width:100%;max-height:72dvh;object-fit:contain;border-radius:10px}
+.nova-character-portrait-dialog button{width:100%;margin-top:10px}
