@@ -23,7 +23,7 @@ const NOVA_FOCUS = {
 
 
 /** Recognize explicit image lettering, not incidental words in a scene. */
-export function prepareImageBrief(prompt, { allowTitle = true, hasReference = false } = {}) {
+export function prepareImageBrief(prompt, { allowTitle = true, hasReference = false, selectedRatio } = {}) {
   let scene = prompt;
   let title = '';
   if (allowTitle) {
@@ -51,7 +51,7 @@ export function prepareImageBrief(prompt, { allowTitle = true, hasReference = fa
   const portraitFormat = (ratio > 0 && ratio < 1) || /вертикальн|portrait format/iu.test(scene);
   const poster = Boolean(title) || /постер|плакат|обкладинк|poster|album cover|music cover|cover art/iu.test(scene) || (industrial && dance && square && !hasReference);
   const musicCover = /обкладинк|album cover|music cover|cover art/iu.test(scene) || (poster && (industrial || dance));
-  const aspectRatio = square ? '1:1' : landscape ? '16:9' : portraitFormat ? '9:16' : musicCover ? '1:1' : '9:16';
+  const aspectRatio = ['1:1','9:16','16:9'].includes(selectedRatio) ? selectedRatio : square ? '1:1' : landscape ? '16:9' : portraitFormat ? '9:16' : musicCover ? '1:1' : '9:16';
   // A style-only brief leaves the subject open. Use the title as creative direction,
   // not a demand for a random person, weapons or robot. Never replace an explicit subject.
   const residue = scene.replace(/кібер[\s-]*панк\p{L}*|кибер[\s-]*панк\p{L}*|cyber[\s-]*punk|гот(?:ичн|ик|івк)\p{L}*|gothic|індустріал\p{L}*|индустриал\p{L}*|industrial|денс|данс|dance|\d{1,2}\s*(?::|[xх×]|на|by)\s*\d{1,2}|зроби|створи|намалюй|картинк\p{L}*|зображенн\p{L}*|обкладинк\p{L}*|постер|плакат|album cover|music cover|cover art|poster|create|make|image|picture|style|artwork|стил\p{L}*|квадратн\p{L}*|square/giu,' ')
@@ -165,7 +165,7 @@ export async function onRequestPost({ request, env }) {
   const novaAura = NOVA_AURAS[body.novaAura] ? body.novaAura : 'violet';
   const fullBodyRequested = /(?:повн(?:ий|а|е|ого)\s+зріст|(?:у|в|на)\s+повн(?:ий|ому|ім)\s+зріст|на\s+весь\s+зріст|від\s+голови\s+до\s+(?:ніг|п.?ят)|full[ -]?body|head[ -]?to[ -]?toe|entire\s+(?:body|figure))/iu.test(prompt);
   const novaFocus = fullBodyRequested ? 'fullbody' : Object.hasOwn(NOVA_FOCUS, body.novaFocus) ? body.novaFocus : 'auto';
-  const brief = prepareImageBrief(prompt, { allowTitle: !adultMode, hasReference: Boolean(reference) });
+  const brief = prepareImageBrief(prompt, { allowTitle: !adultMode, hasReference: Boolean(reference), selectedRatio: body.aspectRatio });
   const focusInstruction = NOVA_FOCUS[novaFocus] || '';
   const preserveFace = body.preserveFace === true;
   const strictPrompt = body.strictPrompt !== false;

@@ -18,8 +18,8 @@ export function puterError(error){
 export function wantsHighResolution(prompt){
   return /(?:^|[^\p{L}\d])(?:2k|2к|2048\s*[xх×]\s*2048|режим\s+високої\s+якості|висок[ау]\s+роздільн[ау]\s+здатн[іо]ст[ьі])(?:$|[^\p{L}\d])/iu.test(String(prompt));
 }
-export async function generatePuter(sdk,prompt,{reference,referenceRatio,preserveFace=false,presentation='unspecified',highResolution=false}={}){
-  const ratio=imageRatio(prompt,referenceRatio);
+export async function generatePuter(sdk,prompt,{reference,referenceRatio,preserveFace=false,presentation='unspecified',highResolution=false,aspectRatio}={}){
+  const ratio=['1:1','9:16','16:9'].includes(aspectRatio)?aspectRatio:imageRatio(prompt,referenceRatio);
   const [w,h]=ratio.split(':').map(Number);
   const size=({'1:1':{w:1536,h:1536},'16:9':{w:2048,h:1152},'9:16':{w:1152,h:2048}})[ratio];
   const options={model:PUTER_MODEL,quality:highResolution?'high':'medium',ratio:highResolution?size:{w,h},test_mode:false};

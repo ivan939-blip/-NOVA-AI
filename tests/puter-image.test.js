@@ -37,3 +37,8 @@ test('invalid reference and zero allowance cannot invoke generation',async()=>{
  await assert.rejects(generatePuter(sdk,'edit',{reference:'data:image/jpeg;base64,AA=='}),e=>puterError(e).fallback);
  assert.equal(calls,0);
 });
+
+test('manual aspect ratio overrides automatic prompt and reference inference',async()=>{
+ const sdk={auth:{getMonthlyUsage:async()=>({allowanceInfo:{remaining:100}})},ai:{txt2img:async(p,o)=>{assert.deepEqual(o.ratio,{w:16,h:9});return {src:'data:image/png;base64,AA=='};}}};
+ const result=await generatePuter(sdk,'квадратна обкладинка',{aspectRatio:'16:9',referenceRatio:'1:1'});assert.equal(result.ratio,'16:9');
+});

@@ -385,3 +385,8 @@ test('square industrial dance artwork uses cover model even without title', asyn
   }}});
   const data=await res.json();assert.equal(res.status,200);assert.equal(data.poster,true);assert.equal(data.title,'');
 });
+
+test('manual ratio overrides prompt and sets native cover dimensions',async()=>{
+ const res=await post(JSON.stringify({prompt:'квадратна обкладинка',aspectRatio:'16:9'}),{AI:{run:async(model,options)=>{assert.equal(options.width,1152);assert.equal(options.height,648);assert.match(options.prompt,/Horizontal 16:9 composition/);return {image:'YWJj'};}}});
+ assert.equal(res.status,200);assert.equal((await res.json()).aspectRatio,'16:9');
+});
