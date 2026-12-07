@@ -2,7 +2,7 @@ import { memoryPrompt, historyPrompt, knownName } from '../../src/personal-memor
 import { documentPrompt, researchWikipedia, researchPrompt } from '../../src/assistant-tools.js';
 import { songPackageRequested, SONG_PACKAGE_INSTRUCTION, parseSongPackage, formatSongPackage } from '../../src/song-package.js';
 
-import { chooseModels, quickGreeting } from '../../src/assistant-routing.js';
+import { chooseModels, quickGreeting, REASONING_MODEL } from '../../src/assistant-routing.js';
 import { profilePrompt } from '../../src/personal-profile.js';
 import { characterDescription } from '../../src/character-identity.js';
 
@@ -62,10 +62,10 @@ export async function onRequestPost({ request, env }) {
     return json({ error: 'Повідомлення користувача не знайдено.', code: 'MESSAGE_REQUIRED' }, 400);
   }
 
-  if (body.stream === false && !body.attachment && body.research !== true) {
+  if (!body.attachment && body.research !== true) {
     const name=knownName(body.personalMemory);
     const greeting = quickGreeting(messages);
-    if (greeting && !persona?.name) return json({answer:name&&/^Привіт/u.test(greeting)?'Привіт, '+name+'! 🖤':greeting});
+    if (greeting) return json({answer:name&&/^Привіт/u.test(greeting)?'Привіт, '+name+'! 🖤':persona?.name&&/^Привіт/u.test(greeting)?'Привіт! Я на зв’язку.':greeting});
     const rawQuestion = messages.at(-1).content.toLocaleLowerCase('uk-UA').trim().replace(/[?!.]+$/u,'').trim();
     const question = rawQuestion.replace(/^привіт[,!.…\s]+/u,'').trim();
     if (/^(?:як тебе звати|як тебе називати|як твоє ім[’'ʼ]я|хто ти)$/u.test(question)) {
@@ -89,15 +89,16 @@ export async function onRequestPost({ request, env }) {
 
   for (const model of models) {
     try {
+      const streamModel=wantsStream&&model!==REASONING_MODEL;
       const run = env.AI.run(model, {
         messages: modelMessages,
         max_tokens: voiceMode ? 160 : 4096,
         temperature: songPackage ? 0.7 : 0.45,
-        stream: wantsStream
+        stream: streamModel
       });
       let timer;
       const result = await Promise.race([run, new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('MODEL_TIMEOUT')), voiceMode ? 18000 : 38000); })]).finally(() => clearTimeout(timer));
-      if (wantsStream && typeof result?.getReader === 'function') {
+      if (streamModel && typeof result?.getReader === 'function') {
         return new Response(result, {
           headers: { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', 'X-Accel-Buffering': 'no' }
         });
