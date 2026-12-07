@@ -269,13 +269,16 @@ try {
       await portrait.waitFor();
       assert.ok((await portrait.getAttribute('src')).endsWith('/characters/'+name.toLowerCase()+'.jpg'),'Bundled '+name+' portrait');
       await portrait.evaluate(img=>img.decode());
-      assert.ok(await portrait.evaluate(img=>img.naturalWidth>=900),'Bundled portrait decodes at expected size');
+      assert.deepEqual(await portrait.evaluate(img=>[img.naturalWidth,img.naturalHeight]),[name==='VEX'?865:864,1536]);
+      await page.locator('[data-character-view="'+name+'"]').click();
+      const preview=page.locator('.nova-character-portrait-dialog');
+      const image=preview.locator('img');
+      await image.evaluate(img=>img.decode());
+      assert.equal(await image.getAttribute('src'),await portrait.getAttribute('src'));
+      assert.deepEqual(await preview.evaluate(dialog=>[dialog.clientWidth,dialog.clientHeight]),[width,height]);
+      assert.equal(await image.evaluate(img=>getComputedStyle(img).objectFit),'contain');
+      await preview.getByRole('button',{name:'Закрити'}).click();
     }
-    await page.locator('[data-character-view="VEX"]').click();
-    await page.locator('.nova-character-portrait-dialog img').evaluate(img=>img.decode());
-    assert.ok(await page.locator('.nova-character-portrait-dialog').isVisible());
-    await page.locator('.nova-character-portrait-dialog button').click();
-
     assert.match(await page.locator('.nova-character-card').filter({hasText:'LUNA'}).innerText(),/Suno/);
     const novaChatId=await page.evaluate(()=>JSON.parse(localStorage.getItem('nova-active-conversation')));
     await page.locator('[data-character-photo="LUNA"]').setInputFiles({name:'portrait.png',mimeType:'image/png',buffer:Buffer.from(png,'base64')});

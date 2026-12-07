@@ -1,4 +1,4 @@
-const CACHE='nova-v9';
+const CACHE='nova-v10';
 // Vite fingerprints the manifest and icon at build time. Cache the stable shell
 // here; fetched fingerprinted assets are cached by the network-first handler.
 const ASSETS=['./','./index.html'];
@@ -20,7 +20,7 @@ self.addEventListener('fetch',event=>{
 
   // Always prefer the newest deployed app files. Cache is fallback only.
   event.respondWith(
-    fetch(event.request, {cache: event.request.mode==='navigate' ? 'no-cache' : 'default'}).then(response=>{
+    fetch(event.request, {cache: event.request.mode==='navigate' || /\/characters\/[^/]+\.jpg$/.test(url.pathname) ? 'no-cache' : 'default'}).then(response=>{
       if(response && response.ok){
         const copy=response.clone();
         caches.open(CACHE).then(cache=>cache.put(event.request,copy));

@@ -7,7 +7,7 @@ on:
     paths:
       - '.github/workflows/android-apk.yml'
       - 'native-android/**'
-      - 'public/characters/nova.jpg'
+      - 'public/characters/**'
       - 'src/**'
       - 'functions/**'
       - 'tests/**'
@@ -57,7 +57,7 @@ jobs:
           from pathlib import Path
           from PIL import Image, ImageOps, ImageDraw
           res = Path("android/app/src/main/res")
-          with Image.open("public/characters/nova.jpg") as source:
+          with Image.open("native-android/nova-launcher-art.jpg") as source:
               art = ImageOps.exif_transpose(source).convert("RGB")
           # Crop the approved NOVA portrait, leaving the poster text outside.
           w, h = art.size
