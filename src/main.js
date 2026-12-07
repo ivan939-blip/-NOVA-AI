@@ -7,6 +7,7 @@ import { safeSourceUrl } from './web-research.js';
 import { createPdf } from './pdf-export.js';
 import { createWord, createExcel, EXPORT_TYPES } from './document-export.js';
 import { readPdf } from './pdf-reader.js';
+import { MAX_WORK_FILES, prepareWorkDocuments, makeWorkPrompt, parseWorkReply } from './work-documents.js';
 import { readDocx } from './docx-reader.js';
 import { quickMath } from './quick-math.js';
 import { speechText, chooseCharacterVoice, characterVoiceKey, speechParameters } from './speech-text.js';
@@ -280,6 +281,11 @@ let voiceSpeechUtterance = null;
 let voiceRestartTimer = null;
 let voiceRecognitionFailed = false;
 let workFiles = [];
+let workTaskDraft = '';
+let workReports = [];
+let workResultType = 'plan';
+let workTruncated = false;
+let workController = null;
 let workPlan = '';
 let workStatus = '';
 let workBusy = false;
@@ -489,7 +495,7 @@ function musicLab(){return `<section class="screen"><div class="page-head"><span
 function characters(){return `<section class="screen nova-character-screen"><div class="page-head"><span>03 // SOUL ARCHIVE</span><h2>Персонажі</h2><p>Твоя команда AI-помічників. Особиста пам’ять спільна, розмови окремі.</p></div>${characterNotice?`<p class="notice" role="status">${esc(characterNotice)}</p>`:''}<div class="nova-character-cards">${CHARACTER_CARDS.map(p=>characterCardHTML(p)).join('')}${customCharacters.map(p=>characterCardHTML({...p,intro:'Власний персонаж',bio:p.description,skills:'Індивідуальний характер'},true)).join('')}</div><button class="secondary" id="new-character">＋ Створити персонажа</button><div id="character-create"></div></section>`;}
 function libraryView() { return `<section class="screen"><div class="page-head"><span>04 // MEMORY VAULT</span><h2>My Library</h2><p>${session ? 'Збережено на цьому пристрої; синхронізація текстів доступна.' : 'Збереження на цьому пристрої.'}</p><button class="secondary library-music-link" data-go="music">♫ Music Lab</button></div><div class="library">${library.length?library.map((x,i)=>`<article class="saved">${x.image?'<img class="library-thumb" src="'+x.image+'" alt="Збережене зображення"/>':'<div class="saved-icon">'+(x.type==='image'?'✦':'▷')+'</div>'}<div><small>${x.type==='image'?'IMAGE':'VIDEO IDEA'} · ${x.date}</small><p>${esc(x.text)}</p></div><button data-remove="${i}" aria-label="Видалити">×</button></article>`).join(''):`<div class="empty"><span>▣</span><h3>Тут поки тихо</h3><p>Збережені матеріали з’являться тут.</p></div>`}</div></section>`; }
 function adultView() { return `<section class="screen adult"><div class="adult-mark">18<span>+</span></div><div class="page-head"><span>05 // PRIVATE CHAMBER</span><h2>18+ Mode</h2><p>${adult?'Приватний режим увімкнено на цьому пристрої.':'Цей простір призначений лише для повнолітніх.'}</p></div>${adult?`<div class="studio-card adult-studio"><h3>Генератор 18+</h3><p class="notice">Лише вигадані або повнолітні люди, які дали явну згоду. Не завантажуй фото реальних людей для інтимної генерації; запити про неповнолітніх або без згоди блокуються.</p><label class="identity-toggle"><input id="adult-tone" type="checkbox" ${adultTone?'checked':''}> Дорослий тон у чаті (можлива ненормативна лексика)</label><label class="identity-toggle"><input id="adult-learning" type="checkbox" ${adultLearning?'checked':''} ${adultTone?'':'disabled'}> Запам’ятовувати мої слова локально для 18+ чату</label><p class="notice">${adultLearning&&adultTone?`Збережено ${adultVocabulary.length} слів на цьому пристрої. NOVA використовує їх тільки як стильову підказку в 18+ чаті.`:'Навчання вимкнено. Увімкни дорослий тон і добровільну локальну пам’ять.'}</p>${adultVocabulary.length?'<button class="secondary adult-memory-clear" id="clear-adult-vocabulary">Очистити вивчені слова</button>':''}<label>Приватний опис<textarea id="adult-prompt" maxlength="1800" placeholder="Наприклад: чуттєвий, але неявний готичний портрет повнолітньої вигаданої героїні…">${esc(imagePrompt)}</textarea></label><button class="primary" id="generate-adult-image" ${imageBusy?'disabled':''}>${imageBusy?'⟳ Генерую…':'✦ Створити 18+ зображення'}</button>${imageError?'<p class="image-error">'+esc(imageError)+'</p>':''}${imageResult?'<div class="generated-image"><img src="'+imageResult+'" alt="Згенероване NOVA приватне зображення"/><button type="button" class="secondary download-image">↓ Зберегти на телефон</button><button class="secondary" id="save-image-concept">Зберегти опис до Library</button></div>':''}<button class="secondary" id="disable-adult">Вимкнути режим</button></div>`:`<div class="studio-card"><h3>Підтвердження віку</h3><p>Підтверджую, що мені виповнилося 18 років і створюватиму лише законний контент за участі повнолітніх зі згодою.</p><button class="primary" id="enable-adult">Мені 18+</button></div>`}</section>`; }
-function workView(){ return `<section class="screen work-screen"><div class="page-head"><span>06 // NOVA WORK MODE</span><h2>Режим роботи</h2><p>NOVA планує завдання й працює лише з файлами та папками, які ти сам обереш у браузері.</p></div><div class="studio-card work-card"><label>Завдання для NOVA<textarea id="work-task" maxlength="1800" placeholder="Наприклад: підготуй план упорядкування цих матеріалів і структуру папок."></textarea></label><div class="work-actions"><label class="secondary file-action">▧ Додати файли<input id="work-files" type="file" multiple hidden></label><button class="secondary" id="choose-work-folder" type="button">▣ Обрати папку</button></div><p class="notice" id="work-status">${esc(workStatus || 'Файли не надсилаються: до AI передаються лише назви, типи та розміри після натискання «Створити план».')}</p>${workFiles.length?`<ul class="work-file-list">${workFiles.map(file=>`<li>${esc(file.name)} <small>${esc(file.type||'невідомий тип')} · ${Math.ceil(file.size/1024)} КБ</small></li>`).join('')}</ul>`:''}<button class="primary" id="create-work-plan" ${workBusy?'disabled':''}>${workBusy?'⟳ NOVA працює…':'✦ Створити робочий план'}</button>${workPlan?`<div class="work-plan"><b>ПЛАН NOVA</b><p>${esc(workPlan)}</p><div class="work-actions"><button class="secondary" id="download-work-plan">↓ Завантажити план</button><button class="secondary" id="save-work-plan" ${workDirectory?'':'disabled'}>▣ Записати в обрану папку</button></div></div>`:''}</div></section>`; }
+function workView(){ return `<section class="screen work-screen"><div class="page-head"><span>06 // NOVA WORK MODE</span><h2>Режим роботи</h2><p>NOVA може виконувати текстові завдання, аналізувати вибрані документи та створювати файли.</p></div><div class="studio-card work-card"><label>Завдання для NOVA<textarea id="work-task" maxlength="1800" ${workBusy?'disabled':''} placeholder="Наприклад: порівняй ці документи та створи таблицю висновків.">${esc(workTaskDraft)}</textarea></label><div class="work-actions"><label class="secondary file-action">▧ Додати файли<input id="work-files" type="file" accept=".pdf,.docx,.txt,.md,.csv,.json,.log,.js,.ts,.py,.html,.css,.xml,.yaml,.yml" multiple ${workBusy?'disabled':''} hidden></label><button class="secondary" id="choose-work-folder" type="button" ${workBusy?'disabled':''}>▣ Обрати папку</button>${workFiles.length?'<button class="secondary" id="clear-work-files" type="button" '+(workBusy?'disabled':'')+'>Прибрати файли</button>':''}</div><p class="notice">До 5 документів; сумарно до 10 000 символів тексту. Вміст надсилається AI лише після підтвердження. План використовує лише назви та розміри.</p><p class="notice" id="work-status" role="status">${esc(workStatus || 'Готова до роботи.')}</p>${workFiles.length?`<ul class="work-file-list">${workFiles.map(file=>`<li>${esc(file.name)} <small>${Math.ceil(file.size/1024)} КБ</small></li>`).join('')}</ul>`:''}<button class="secondary" id="create-work-plan" ${workBusy?'disabled':''}>Створити план</button><button class="primary" id="execute-work-task" ${workBusy?'disabled':''}>${workBusy?'⟳ NOVA працює…':'✦ Виконати текстове завдання'}</button>${workBusy?'<button class="secondary" id="cancel-work-task">Зупинити</button>':''}${workReports.length?`<ul class="work-file-list">${workReports.map(r=>`<li>${esc(r.name)}: ${esc(r.status==='ok'?'прочитано':r.status==='partial'?'частково прочитано':r.reason)}</li>`).join('')}</ul>`:''}${workPlan?`<div class="work-plan"><b>${workResultType==='plan'?'ПЛАН NOVA':'РЕЗУЛЬТАТ NOVA'}</b><div class="nova-answer-content">${renderAnswerMarkdown(workPlan)}</div>${workTruncated?'<p class="notice">Відповідь неповна. Повтори завдання з меншим обсягом.</p>':''}<div class="work-actions"><button class="secondary" id="download-work-plan">↓ TXT</button>${['docx','xlsx','pdf'].map(kind=>`<button class="secondary" data-work-export="${kind}" ${workBusy||workTruncated?'disabled':''}>${kind.toUpperCase()}</button>`).join('')}<button class="secondary" id="save-work-plan" ${workDirectory&&!workBusy?'':'disabled'}>▣ Записати в обрану папку</button></div></div>`:''}</div></section>`; }
 function content(){ return (({home,chat,voice:voiceRoom,image:imageStudio,music:musicLab,characters,library:libraryView,adult:adultView,work:workView})[active] || home)(); }
 function authModal(){return `<div class="modal-backdrop" role="presentation"><section class="auth-modal" role="dialog" aria-modal="true" aria-labelledby="auth-title"><button class="modal-close" id="close-auth" aria-label="Закрити">×</button><span class="eyebrow">NOVA IDENTITY</span><h2 id="auth-title">${session ? 'Твій профіль' : authMode==='register' ? 'Створити NOVA ID' : 'Увійти до NOVA'}</h2>${session?`<p>${esc(session.user.email)}</p><button class="secondary" id="sign-out">Вийти</button>`:isCloudReady?`<div class="auth-tabs" role="tablist"><button type="button" data-auth-mode="login" class="${authMode==='login'?'selected':''}" role="tab" aria-selected="${authMode==='login'}">Увійти</button><button type="button" data-auth-mode="register" class="${authMode==='register'?'selected':''}" role="tab" aria-selected="${authMode==='register'}">Реєстрація</button></div><p>${authMode==='register'?'Створи NOVA ID. Ми надішлемо лист для підтвердження email.':'Увійди за email і паролем до свого NOVA ID.'}</p><form id="auth-form"><label>Email<input type="email" id="auth-email" autocomplete="email" placeholder="name@example.com" required/></label><label>Пароль<input type="password" id="auth-password" autocomplete="${authMode==='register'?'new-password':'current-password'}" placeholder="Мінімум 6 символів" minlength="6" required/></label>${authMode==='register'?'<label>Повтори пароль<input type="password" id="auth-password-confirm" autocomplete="new-password" placeholder="Повтори пароль" minlength="6" required/></label>':''}<button class="primary" type="submit">${authMode==='register'?'Створити акаунт':'Увійти'}</button></form><p class="notice" role="status">${esc(authNotice || (authMode==='register'?'Після реєстрації підтверди email і повернися для входу.':'Використовуй email, з яким зареєстрований NOVA ID.'))}</p>`:`<p>Хмарний обліковий запис ще не налаштований для цього deployment.</p><p class="notice">Хмарний вхід запрацює після підключення безкоштовного проєкту Supabase.</p>`}</section></div>`;}
 function workspaceSidebar(){return `<aside class="workspace-sidebar"><button class="nova-brand" data-go="home"><span>✦</span> NOVA <i>AI</i></button><button class="new-chat" id="new-chat">＋ Нова розмова</button><div class="sidebar-section"><small>РОЗМОВИ</small><div class="conversation-list">${conversations.map(chat=>`<div class="conversation ${chat.id===activeConversationId?'selected':''}"><button data-open-chat="${esc(chat.id)}">${esc(chatTitle(chat))}</button><button class="conversation-delete" data-delete-chat="${esc(chat.id)}" aria-label="Видалити розмову">×</button></div>`).join('')}</div></div><div class="sidebar-tools"><button data-go="image">◇ Image Studio</button><button data-go="music">♫ Music Lab</button><button data-go="characters">♙ Characters</button><button data-go="library">▣ My Library</button><button data-go="work">⚙ Режим роботи</button></div><button class="sidebar-account" id="open-auth">${session?'● '+esc(session.user.email):'○ Увійти до NOVA'}</button></aside>`;}
@@ -603,23 +609,45 @@ async function generateImage(){
     imageError=e.name==='AbortError'?'Генерація перевищила 2 хвилини. Спробуй коротший опис або повтори пізніше.':e.message||'Не вдалося згенерувати зображення.';
   }finally{clearTimeout(timeout);imageBusy=false;render();}
 }
-async function createWorkPlan(){
-  const task=$('#work-task')?.value.trim();
-  if(!task||workBusy)return;
-  workBusy=true; workStatus='NOVA формує план…'; render();
-  const inventory=workFiles.map(file=>`${file.name} (${file.type||'unknown'}, ${Math.ceil(file.size/1024)} KB)`).join('; ') || 'Файли не додані.';
-  const scope=Object.entries(workScopes).filter(([,enabled])=>enabled).map(([name])=>({files:'лише обрані файли та папки',browser:'браузерні кроки для ручного підтвердження',apps:'дії у програмах для ручного підтвердження'})[name]).join('; ') || 'лише план без доступу до зовнішніх систем';
-  try {
-    const response=await fetch(`${import.meta.env.BASE_URL}api/chat`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({messages:[{role:'user',content:`Ти працюєш у режимі NOVA Work Mode. Створи стислий практичний план українською для завдання: ${task}\n\nДозволена область: ${scope}.\nДоступний лише інвентар файлів (не їхній вміст): ${inventory}\n\nНе стверджуй, що виконав дію. Для браузера, програм або змін у файлах запропонуй окремі кроки, які потребують явного підтвердження користувача.`} ]})});
-    if(!response.ok) throw new Error('AI-сервер тимчасово недоступний.');
-    const raw=await response.text();
-    const answer=raw.split(/\r?\n\r?\n/).map(event=>event.split(/\r?\n/).filter(line=>line.startsWith('data:')).map(line=>line.slice(5).trim()).join('\n')).filter(data=>data&&data!=='[DONE]').map(data=>{try{const packet=JSON.parse(data);return packet?.choices?.[0]?.delta?.content||packet?.response||'';}catch{return '';}}).join('').trim();
-    workPlan=answer || 'NOVA не отримала текст плану. Спробуй ще раз.'; workStatus='План готовий. Він не змінює файли без твоєї окремої команди.';
-  }catch(error){workStatus=error.message||'Не вдалося створити план.';}
-  finally{workBusy=false;render();}
+async function createWorkPlan(mode='plan'){
+ const task=$('#work-task')?.value.trim();
+ if(!task||workBusy)return;
+ const files=workScopes.files?workFiles.slice():[];
+ if(mode==='execute'&&files.length&&!window.confirm('Надіслати AI витягнутий текст із '+files.length+' вибраних файлів? Не надсилай секретні дані.'))return;
+ workTaskDraft=task;workBusy=true;workPlan='';workReports=[];workTruncated=false;workResultType=mode;
+ const controller=new AbortController();workController=controller;
+ workStatus='NOVA готує завдання…';render();
+ let timeout;
+ try{
+  let attachment;
+  if(mode==='execute'&&files.length){
+   const prepared=await prepareWorkDocuments(files,{onProgress:(n,total)=>{if(controller.signal.aborted)throw Error('Зупинено.');workStatus='Читаю файл '+n+' / '+total;const el=$('#work-status');if(el)el.textContent=workStatus;}});
+   attachment=prepared.attachment;workReports=prepared.reports;
+  }
+  if(controller.signal.aborted)throw Error('Зупинено.');
+  workStatus='NOVA формує '+(mode==='plan'?'план':'результат')+'…';render();
+  timeout=setTimeout(()=>controller.abort(),90000);
+  const response=await fetch(`${import.meta.env.BASE_URL}api/chat`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({stream:false,messages:[{role:'user',content:makeWorkPrompt(task,files,mode,Boolean(attachment))}],attachment}),signal:controller.signal});
+  const data=await response.json().catch(()=>({}));
+  if(!response.ok)throw Error(data.error||'AI-сервер тимчасово недоступний.');
+  if(controller.signal.aborted)throw Error('Зупинено.');
+  const reply=parseWorkReply(data);workPlan=reply.text;workTruncated=reply.truncated;
+  workStatus=workTruncated?'Отримано неповну відповідь.':mode==='plan'?'План готовий. Зовнішніх дій не виконано.':'Текстовий результат готовий. Оригінальні файли не змінено.';
+ }catch(error){workStatus=controller.signal.aborted?'Завдання зупинено.':error.message||'Не вдалося виконати завдання.';}
+ finally{clearTimeout(timeout);workBusy=false;workController=null;render();}
 }
-function downloadWorkPlan(){ const blob=new Blob([workPlan],{type:'text/plain;charset=utf-8'}); const url=URL.createObjectURL(blob); const link=document.createElement('a');link.href=url;link.download='nova-work-plan.txt';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000); }
-async function saveWorkPlan(){ if(!workDirectory||!workPlan)return; try{const file=await workDirectory.getFileHandle('nova-work-plan.txt',{create:true});const writer=await file.createWritable();await writer.write(workPlan);await writer.close();workStatus='План записано в обрану папку як nova-work-plan.txt.';}catch(error){workStatus='Не вдалося записати файл у папку.';}render(); }
+function downloadWorkPlan(){ if(!workPlan)return;const blob=new Blob([workPlan],{type:'text/plain;charset=utf-8'});const url=URL.createObjectURL(blob);const link=document.createElement('a');link.href=url;link.download='NOVA-work-'+Date.now()+'.txt';link.click();setTimeout(()=>URL.revokeObjectURL(url),30000); }
+async function saveWorkPlan(){
+ if(!workDirectory||!workPlan||workBusy)return;
+ if(!window.confirm('Створити новий TXT-файл в обраній папці?'))return;
+ const name='NOVA-work-'+(globalThis.crypto?.randomUUID?.()||Date.now())+'.txt';
+ try{
+  const file=await workDirectory.getFileHandle(name,{create:true});
+  const writer=await file.createWritable();
+  try{await writer.write(workPlan);await writer.close();}catch(e){await writer.abort().catch(()=>{});throw e;}
+  workStatus='Результат записано: '+name;
+ }catch(error){workStatus='Не вдалося записати файл у папку.';}render();
+}
 async function askNOVA(text, options={}) {
   const speaker=characterIdentity(activeCharacter).name;
   const initialCount=messages.length;
@@ -850,7 +878,7 @@ function applyWorkVoiceCommand(rawCommand){
   const task=$('#work-task'), notice=$('#work-voice-notice');
   const command=String(rawCommand||'').trim();
   if(!task||!command)return;
-  task.value=command;
+  task.value=command;workTaskDraft=command.slice(0,1800);
   const normalized=command.toLowerCase();
   const spokenApp=findSpokenApplication(command);
   if(spokenApp){workScopes.apps=true;workPendingApp=spokenApp.id;workActionQueue=[{title:`Відкрити програму: ${spokenApp.label}`}];updatePendingAppUI();}
@@ -1012,9 +1040,22 @@ function bind(){
   $('#adult-tone')?.addEventListener('change',event=>{adultTone=event.target.checked;if(!adultTone)adultLearning=false;store.set('nova-adult-tone',adultTone);store.set('nova-adult-learning',adultLearning);render();});
   $('#adult-learning')?.addEventListener('change',event=>{adultLearning=Boolean(adultTone&&event.target.checked);store.set('nova-adult-learning',adultLearning);render();});
   $('#clear-adult-vocabulary')?.addEventListener('click',()=>{adultVocabulary=[];store.set('nova-adult-vocabulary',adultVocabulary);render();});
-  $('#work-files')?.addEventListener('change',event=>{workFiles=Array.from(event.target.files||[]).map(file=>({name:file.name,type:file.type,size:file.size}));workStatus=workFiles.length?`${workFiles.length} файл(и) обрано. Їхній вміст не завантажувався.`:'Файли не обрано.';render();});
+  $('#work-task')?.addEventListener('input',e=>{workTaskDraft=e.target.value.slice(0,1800);});
+  $('#work-files')?.addEventListener('change',event=>{
+    if(workBusy)return;const selected=Array.from(event.target.files||[]);
+    if(selected.length>MAX_WORK_FILES){workStatus='Обери не більше 5 файлів.';render();return;}
+    workFiles=selected;workReports=[];workStatus=workFiles.length?'Обрано файлів: '+workFiles.length+'. Вміст ще не передано AI.':'Файли не обрано.';render();
+  });
+  $('#clear-work-files')?.addEventListener('click',()=>{if(workBusy)return;workFiles=[];workReports=[];workStatus='Файли прибрано.';render();});
+  $('#cancel-work-task')?.addEventListener('click',()=>workController?.abort());
+  $('#execute-work-task')?.addEventListener('click',()=>createWorkPlan('execute'));
+  document.querySelectorAll('[data-work-export]').forEach(button=>button.onclick=async()=>{
+    if(workBusy||workTruncated||!workPlan)return;button.disabled=true;
+    try{workStatus=await downloadAnswerFile({text:workPlan},button.dataset.workExport);}catch(e){workStatus=e.message;}
+    render();
+  });
   $('#choose-work-folder')?.addEventListener('click',async()=>{if(!window.showDirectoryPicker){workStatus='Цей браузер не підтримує вибір папки. Можна завантажити план на пристрій.';render();return;}try{workDirectory=await window.showDirectoryPicker({mode:'readwrite'});workStatus=`Обрано папку «${workDirectory.name}». NOVA ще нічого в ній не змінювала.`;}catch{workStatus='Папку не обрано.';}render();});
-  $('#create-work-plan')?.addEventListener('click',createWorkPlan);
+  $('#create-work-plan')?.addEventListener('click',()=>createWorkPlan('plan'));
   $('#download-work-plan')?.addEventListener('click',downloadWorkPlan);
   $('#save-work-plan')?.addEventListener('click',saveWorkPlan);
   document.querySelectorAll('[data-character]').forEach(b=>b.onclick=()=>switchCharacter(b.dataset.character==='NOVA'?null:characterDescription({name:b.dataset.character,description:b.dataset.intro})));
