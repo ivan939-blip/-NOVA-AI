@@ -607,8 +607,6 @@ function navItem(id, label) { return `<button class="nav-item ${active===id?'act
 function novaHomeIcon(name){const paths={chat:'<path d="M21 11.5a8.4 8.4 0 0 1-9 8.5 10 10 0 0 1-3.8-.7L3 22l1.6-5.2A8.1 8.1 0 0 1 3 11.5 9 9 0 0 1 12 3a9 9 0 0 1 9 8.5Z"/><path d="M8 12h.01M12 12h.01M16 12h.01" stroke-width="3"/>',image:'<rect x="3" y="3" width="18" height="18" rx="3"/><path d="m3 17 6-6 4 4 3-3 5 5v2H3Z" fill="currentColor" fill-opacity=".6"/><circle cx="16" cy="8" r="1" fill="currentColor"/>',characters:'<path d="M17 22c-2-2-3-4-3-6 2-1 3-3 3-6 0-5-3-8-7-8S4 5 4 9l-2 3 3 1v3c0 1 1 2 3 2h2v4" fill="currentColor" fill-opacity=".34"/><path d="M11 2c7-1 10 3 10 8 0 4-2 7-1 12M7 9h1"/>',library:'<path d="m12 3 10 5-10 5L2 8l10-5ZM2 12l10 5 10-5M2 16l10 5 10-5"/>',work:'<rect x="2" y="7" width="20" height="14" rx="3"/><path d="M8 7V4h8v3M2 13h20M10 12v3h4v-3"/>',home:'<path d="m2 11 10-8 10 8M5 10v11h5v-7h4v7h5V10"/>',modes:'<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',settings:'<circle cx="12" cy="12" r="3"/><path d="M9 2h6l.7 3 2.6 1.5 3-.8 2.5 4.3-2.3 2.2v2l2.3 2.2-2.5 4.3-3-.8-2.6 1.5-.7 3H9l-.7-3-2.6-1.5-3 .8L.2 16.4l2.3-2.2v-2L.2 10l2.5-4.3 3 .8L8.3 5Z" transform="translate(1 1) scale(.92)"/>',profile:'<circle cx="12" cy="8" r="4"/><path d="M4 22v-3a8 8 0 0 1 16 0v3"/>',bell:'<path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9ZM10 21h4"/>',send:'<path d="m3 3 19 9-19 9 4-9-4-9Zm4 9h15"/>'};return name==='adult'?'<span class="nova-age-icon">18+</span>':'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+(paths[name]||paths.chat)+'</svg>';}
 function novaPortrait(){return storedPortrait('NOVA')||import.meta.env.BASE_URL+'nova-realistic-hero.jpg';}
 function hero() {
-  const portrait = storedPortrait('NOVA');
-  const portraitAlt = portrait ? 'Портрет NOVA' : 'Героїня NOVA на тлі кривавого місяця';
   return `<header class="nova-home-header">
     <button id="nova-home-profile" aria-label="Профіль">${novaHomeIcon('profile')}</button>
     <div class="nova-home-brand">
@@ -618,9 +616,9 @@ function hero() {
     <button id="nova-home-notices" aria-label="Сповіщення">${novaHomeIcon('bell')}</button>
   </header>
   <section class="nova-home-portrait">
-    <img src="${esc(portrait || crimsonHeroine)}" ${portrait ? 'class="nova-custom-portrait"' : ''} alt="${portraitAlt}">
+    <img src="${crimsonHeroine}" alt="Героїня NOVA на тлі кривавого місяця">
     <div class="nova-portrait-shade"></div>
-    <button id="nova-home-portrait-picker" type="button" aria-label="Змінити портрет NOVA" title="Змінити портрет NOVA"></button>
+    <button id="nova-home-portrait-picker" type="button" aria-label="Налаштування портрета NOVA" title="Налаштування портрета NOVA"></button>
   </section>`;
 }
 function homeCard(id, title, subtitle){return `<button class="nova-assistant-tile" data-go="${id}"><span class="nova-tile-icon">${novaHomeIcon(id)}</span><span class="nova-tile-copy"><b>${title}</b><small>${subtitle}</small></span><span class="nova-tile-arrow" aria-hidden="true">›</span></button>`;}
@@ -649,11 +647,19 @@ function bindNovaHome(){
   $('#nova-home-portrait-picker').onclick=()=>$('#nova-home-settings').click();
   $('#nova-home-settings').onclick=()=>{
     const dialog=document.createElement('dialog');dialog.className='nova-portrait-settings';
-    dialog.innerHTML='<h2>Налаштування NOVA</h2><p>Обери затверджений портрет NOVA з галереї або завантажень. Він зберігається на цьому пристрої.</p><label>Портрет NOVA<input type="file" accept="image/jpeg,image/png,image/webp" id="nova-portrait-file"></label><p role="status"></p><button type="button" class="secondary" data-reset>Повернути стандартний портрет</button><button type="button" class="secondary" data-profile>Профіль та акаунт</button><button type="button" class="primary" data-close>Готово</button>';
+    dialog.innerHTML='<h2>Налаштування NOVA</h2><p>Тут можна переглянути й оновити власний збережений портрет NOVA. На головній показується ілюстрація Crimson Eclipse.</p><img class="nova-saved-portrait-preview" alt="Власний портрет NOVA" hidden><label>Власний портрет NOVA<input type="file" accept="image/jpeg,image/png,image/webp" id="nova-portrait-file"></label><p role="status"></p><button type="button" class="secondary" data-reset>Повернути стандартний портрет</button><button type="button" class="secondary" data-profile>Профіль та акаунт</button><button type="button" class="primary" data-close>Готово</button>';
     document.body.append(dialog);dialog.addEventListener('close',()=>dialog.remove());dialog.showModal();
     const status=dialog.querySelector('[role="status"]');
-    dialog.querySelector('input').onchange=async event=>{const file=event.target.files?.[0];if(!file)return;if(!['image/jpeg','image/png','image/webp'].includes(file.type)||file.size>4000000){status.textContent='Обери JPG, PNG або WebP до 4 МБ.';return;}const reader=new FileReader();reader.onerror=()=>{status.textContent='Не вдалося прочитати файл.';};reader.onload=async()=>{try{const img=new Image();img.src=reader.result;await img.decode();await savePortraits([['NOVA',reader.result]]);status.textContent='Портрет збережено.';render();}catch{status.textContent='Не вдалося зберегти портрет. Попередній не змінено.';}};reader.readAsDataURL(file);};
-    dialog.querySelector('[data-reset]').onclick=async()=>{if(!confirm('Повернути стандартний портрет NOVA?'))return;try{await savePortraits([['NOVA','']]);render();status.textContent='Стандартний портрет відновлено.';}catch{status.textContent='Не вдалося зберегти.';}};
+    const preview=dialog.querySelector('.nova-saved-portrait-preview');
+    const showSavedPortrait=()=>{
+      const portrait=storedPortrait('NOVA');
+      preview.hidden=!portrait;
+      if(portrait)preview.src=portrait;
+      else preview.removeAttribute('src');
+    };
+    showSavedPortrait();
+    dialog.querySelector('input').onchange=async event=>{const file=event.target.files?.[0];if(!file)return;if(!['image/jpeg','image/png','image/webp'].includes(file.type)||file.size>4000000){status.textContent='Обери JPG, PNG або WebP до 4 МБ.';return;}const reader=new FileReader();reader.onerror=()=>{status.textContent='Не вдалося прочитати файл.';};reader.onload=async()=>{try{const img=new Image();img.src=reader.result;await img.decode();await savePortraits([['NOVA',reader.result]]);showSavedPortrait();status.textContent='Портрет збережено.';render();}catch{status.textContent='Не вдалося зберегти портрет. Попередній не змінено.';}};reader.readAsDataURL(file);};
+    dialog.querySelector('[data-reset]').onclick=async()=>{if(!confirm('Повернути стандартний портрет NOVA?'))return;try{await savePortraits([['NOVA','']]);showSavedPortrait();render();status.textContent='Стандартний портрет відновлено.';}catch{status.textContent='Не вдалося зберегти.';}};
     dialog.querySelector('[data-profile]').onclick=()=>{dialog.close();$('#app').insertAdjacentHTML('beforeend',authModal());bindAuth();};
     dialog.querySelector('[data-close]').onclick=()=>dialog.close();
   };

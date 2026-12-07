@@ -72,6 +72,32 @@ try {
       await page.emulateMedia({reducedMotion: 'no-preference'});
     }
 
+    if (width === 393) {
+      const returningContext = await browser.newContext({
+        viewport: {width, height}, isMobile: true, hasTouch: true, serviceWorkers: 'block',
+      });
+      const returningPage = await returningContext.newPage();
+      await returningPage.route('**/*', route =>
+        new URL(route.request().url()).origin === url ? route.continue() : route.abort());
+      await returningPage.goto(url);
+      const savedPortrait = await returningPage.evaluate(() => {
+        const portrait = document.createElement('canvas').toDataURL('image/png');
+        localStorage.setItem('nova-realistic-portrait', JSON.stringify(portrait));
+        return portrait;
+      });
+      await returningPage.reload();
+      const homePortrait = returningPage.locator('.nova-home-portrait img');
+      assert.match(await homePortrait.getAttribute('src'), /heroine-[^/]+\.webp$/);
+      await homePortrait.evaluate(img => img.decode());
+      await returningPage.locator('#nova-home-settings').click();
+      assert.equal(
+        await returningPage.locator('.nova-saved-portrait-preview').getAttribute('src'),
+        savedPortrait,
+        'The old portrait must remain available in NOVA settings',
+      );
+      await returningContext.close();
+    }
+
     // Image Studio is intentionally prompt-only; no manual advanced controls.
     await page.locator('.nova-assistant-tile[data-go="image"]').click();
     await page.locator('.nova-image-studio').waitFor();

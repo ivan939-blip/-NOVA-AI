@@ -39,10 +39,6 @@
   object-position: center;
 }
 
-.nova-assistant-home .nova-home-portrait .nova-custom-portrait {
-  object-position: center top;
-}
-
 .nova-assistant-home .nova-portrait-shade {
   background: linear-gradient(0deg, #10050899, transparent 18%);
 }
@@ -168,4 +164,12 @@
   .nova-assistant-home .nova-assistant-grid {
     flex: 1 0 auto;
   }
+}
+
+
+.nova-saved-portrait-preview {
+  width: auto;
+  max-width: 100%;
+  max-height: 160px;
+  border-radius: 10px;
 }
