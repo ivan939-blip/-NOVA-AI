@@ -84,13 +84,15 @@ VITE_SUPABASE_PUBLISHABLE_KEY=<publishable-key>
 
 The publishable key is designed for browser use; never put a Supabase service-role key in frontend variables.
 
-### Optional cloud memory backups
+### Optional cloud memory backups and synchronization
 
-To enable the new **Хмарна пам’ять NOVA ID** panel, apply [the personal-memory migration](supabase/migrations/20261207_personal_memory.sql) in the existing Supabase project's SQL Editor. The migration adds a separate owner-only table with row-level security. No additional paid service or secret key is required in the client. Existing library records are unaffected.
+Apply [the personal-memory migration](supabase/migrations/20261207_personal_memory.sql) in the existing Supabase SQL Editor. It creates the owner-only table with row-level security. Do not use a service-role key in the client.
 
-In chat, open Інструменти → Особиста пам’ять → Хмарна пам’ять NOVA ID. Sign in, check the account and the latest cloud copy, then explicitly save, merge, restore or delete the copy. Saves compare revisions to avoid accidentally overwriting a newer backup. Exact restore replaces local notes only after confirmation; merge preserves existing notes. No automatic uploads occur. The device-local memory is not partitioned by account yet. Do not transfer somebody else's local notes. Backups contain personal notes, not chats, profile, media or attachments; they are not end-to-end encrypted. The credential filter is not a substitute for avoiding sensitive data.
+Open chat → Інструменти → Особиста пам’ять → Хмарна пам’ять NOVA ID. Sign in and explicitly enable automatic synchronization. This uses a separate local cache per account. Existing device-only notes remain untouched; importing them into a new account requires separate confirmation. Existing cloud notes take precedence when first enabling on a device. Changes synchronize after local edits, on reconnect and periodically while NOVA is open. An offline device retains local edits. When both local and cloud notes diverge, automatic writes stop until the user explicitly chooses a copy. A deleted cloud snapshot is not silently recreated by an already synchronized device. Disabling sync switches back to device-local notes; it does not delete cloud or account cache.
 
-Before enabling in production, test the migration with two separate accounts and confirm each can read/write only its own row. The mocked tests do not verify live database policies. If the migration or Supabase configuration is missing, local memory continues working.
+Manual backups remain available when sync is disabled. They use the shared device-local notes, so confirm the account before moving any private notes. Chat history, profile, attachments and media are not synchronized or isolated by this feature. The notes are not end-to-end encrypted. Avoid sensitive data; credential detection is only a heuristic. Synchronization does not run when the app is closed, and disabling cannot undo an already submitted network write.
+
+Before production use, apply the SQL migration and test RLS and synchronization with separate accounts and two devices. Unit tests use a simulated database; they do not confirm live Supabase configuration.
 
 ## CI and static previews
 
