@@ -280,3 +280,32 @@ test('recognizes explicit horizontal ratio and music cover default', async () =>
     assert.equal((await res.json()).aspectRatio,ratio);
   }
 });
+
+
+test('professional cover uses Lucid Origin native square dimensions and seed', async () => {
+  const res=await post(JSON.stringify({prompt:'Готична обкладинка 3 на 3, додай текст Dark Angel Dark',seed:73}),{AI:{run:async (model,options)=>{
+    assert.equal(model,'@cf/leonardo/lucid-origin');
+    assert.equal(options.width,1024);assert.equal(options.height,1024);
+    assert.equal(options.seed,73);assert.equal(options.steps,24);
+    assert.match(options.prompt,/Premium professionally art-directed cover/);
+    return {image:'YWJj'};
+  }}});
+  const data=await res.json();assert.equal(res.status,200);assert.equal(data.imageModel,'Leonardo Lucid Origin');assert.equal(data.titleStyle,'metallic');assert.equal(data.seedApplied,true);
+});
+
+test('cover fallback is limited to model availability and is disclosed', async () => {
+  const calls=[];
+  const res=await post(JSON.stringify({prompt:'cyberpunk poster with text Night'}),{AI:{run:async (model)=>{
+    calls.push(model);if(calls.length===1)throw Error('No such model');
+    return {image:'YWJj'};
+  }}});
+  assert.equal(res.status,200);assert.deepEqual(calls,['@cf/leonardo/lucid-origin','@cf/black-forest-labs/flux-1-schnell']);
+  const data=await res.json();assert.match(data.imageModel,/резерв/);assert.equal(data.seedApplied,false);
+});
+test('does not fall back when cover model rejects safety or quota', async () => {
+  for(const message of ['model safety rejection','quota exceeded']){
+    let calls=0;
+    const res=await post(JSON.stringify({prompt:'gothic poster with text Night'}),{AI:{run:async()=>{calls++;throw Error(message);}}});
+    assert.equal(res.status,502);assert.equal(calls,1);
+  }
+});

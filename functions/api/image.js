@@ -59,7 +59,7 @@ export function prepareImageBrief(prompt, { allowTitle = true, hasReference = fa
   const openSubject = !hasReference && !residue;
   let creativeSubject = '';
   if (openSubject && /dark\s+angel|темн\p{L}*\s+ангел/iu.test(title)) {
-    creativeSubject = 'Central symbolic motif: a mysterious dark angel silhouette with magnificent black feathered wings spread wide, surrounded by gothic industrial ornament and luminous electronic patterns. The visual must communicate dark angel mythology rather than military science fiction. No soldiers, tactical armor, helmets, guns or generic robots.';
+    creativeSubject = 'Central symbolic motif: a dramatic dark angel with magnificent individually detailed black feathered wings spread wide, surrounded by monumental gothic cathedral architecture, layered moonlit storm clouds, electric blue and crimson rim light, dark metallic ornament and atmospheric depth. The visual must communicate dark angel mythology rather than military science fiction. No soldiers, tactical armor, helmets, guns or generic robots.';
   } else if (openSubject && musicCover) {
     creativeSubject = 'Abstract cinematic album artwork, a distinctive symbolic focal point with rhythmic electronic patterns and dark industrial textures. No random soldiers, guns, helmets or portraits.';
   }
@@ -67,6 +67,8 @@ export function prepareImageBrief(prompt, { allowTitle = true, hasReference = fa
   return {
     scene: scene || (title ? 'Create an evocative visual for the requested title.' : prompt),
     title, aspectRatio, musicCover, creativeSubject,
+    titleStyle: gothic || industrial ? 'metallic' : cyber ? 'neon' : 'classic',
+    artDirection: poster ? 'Premium professionally art-directed cover: layered foreground, midground and background; coherent single visual story, dramatic but legible lighting, richly detailed materials and controlled high contrast. Use the requested aesthetic, not a generic studio portrait or unrelated military scene. Reserve a modest integrated area for typography without adding a separate blank band.' : '',
     style: style.join(' '),
     composition: (poster ? (musicCover ? 'Professional music album cover artwork, ' : 'Designed poster or cover artwork, ') + 'strong focal point, intentional composition and readable visual hierarchy. ' : 'Compose the image around the requested subject and scene. Do not default to a face or close-up unless requested. ') + framing,
     lettering: title ? 'Generate artwork only, without lettering, watermarks or logos. The requested exact title will be typeset separately after generation. Leave subtle dark negative space near the lower edge for the title; fill the entire frame with artwork.' : '',
@@ -145,12 +147,13 @@ export async function onRequestPost({ request, env }) {
   const seed = validSeed(body.seed);
   if (!env.AI) return json({ error: 'AI-ядро не підключене.', code: 'AI_BINDING_MISSING' }, 503);
   try {
-    let result; let seedApplied = true;
+    let result; let seedApplied = true; let imageModel = reference ? 'FLUX.2 klein 4B' : 'FLUX.1 Schnell';
+    const dimensions = ({'1:1':[1024,1024],'16:9':[1152,648],'9:16':[648,1152]})[brief.aspectRatio];
     if (reference) {
       const presentationInstruction = presentation === 'feminine' ? 'Use a feminine presentation for the person.' : presentation === 'masculine' ? 'Use a masculine presentation for the person.' : '';
       const identityInstruction = preserveFace ? 'Treat image 0 as the same person. Preserve their key facial characteristics, face shape, and identity while changing only the requested scene, styling, lighting, or clothing. Do not replace the person with a different face.' : '';
-      const modelPrompt = [brief.scene, focusInstruction, brief.composition, brief.style, brief.lettering, strictPrompt ? STRICT_PROMPT_SUFFIX : '', identityInstruction, presentationInstruction].filter(Boolean).join('\n\n');
-      const form = new FormData(); form.append('prompt', modelPrompt); form.append('seed',String(seed)); form.append('guidance','5'); form.append('input_image_0', new Blob([reference.bytes], {type:reference.type}), 'reference-image');
+      const modelPrompt = [brief.scene, focusInstruction, brief.composition, brief.style, brief.artDirection, brief.lettering, strictPrompt ? STRICT_PROMPT_SUFFIX : '', identityInstruction, presentationInstruction].filter(Boolean).join('\n\n');
+      const form = new FormData(); form.append('prompt', modelPrompt); form.append('seed',String(seed)); form.append('guidance','5'); form.append('width',String(dimensions[0])); form.append('height',String(dimensions[1])); form.append('input_image_0', new Blob([reference.bytes], {type:reference.type}), 'reference-image');
       const request = new Request('https://nova.local/image-reference', {method:'POST',body:form});
       result = await env.AI.run('@cf/black-forest-labs/flux-2-klein-4b', { multipart:{body:request.body,contentType:request.headers.get('content-type')} });
     } else {
@@ -161,19 +164,35 @@ export async function onRequestPost({ request, env }) {
       const humanSubject = /(?:\bwoman\b|\bfemale\b|\blady\b|\bgirl\b|жінк|дівчин|женщин|девушк)/iu.test(prompt);
       const humanSubjectInstruction = humanSubject ? 'SUBJECT IDENTITY LOCK: The requested subject is a living human woman or female character with a normal human face and natural human anatomy. Do not substitute a skeleton, skull, undead, grim reaper, hooded knight, masked warrior, robot, or armored fantasy figure. Do not add a hood, mask, armor, costume, or weapon unless the user explicitly requests it. Preserve the user requested clothing or lack of specified clothing without inventing fantasy outfits.' : '';
       const priorityInstruction = 'The user description is authoritative. Never replace the requested subject or outfit with a superhero, robot, armored figure, mask, helmet, bodysuit or futuristic costume unless explicitly requested. A visual mood is lighting and background, not permission to change the subject. Respect requested full-body framing.';
-      const modelPrompt = [brief.scene, brief.creativeSubject, focusInstruction, brief.composition, brief.style, brief.lettering, humanSubjectInstruction, adultInstruction, priorityInstruction, strictPrompt ? STRICT_PROMPT_SUFFIX : '', novaDirection].filter(Boolean).join('\n\n');
-      // FLUX.1 Schnell's published input schema accepts prompt and steps only.
-      // Keep the UI seed as metadata, but do not send unsupported seed to the model.
-      result = await env.AI.run('@cf/black-forest-labs/flux-1-schnell', {
-        prompt: modelPrompt.slice(0, 2048),
-        steps: 4
-      });
-      seedApplied = false;
+      const modelPrompt = [brief.scene, brief.creativeSubject, focusInstruction, brief.composition, brief.style, brief.artDirection, brief.lettering, humanSubjectInstruction, adultInstruction, priorityInstruction, strictPrompt ? STRICT_PROMPT_SUFFIX : '', novaDirection].filter(Boolean).join('\n\n');
+      // Cover artwork uses the documented Lucid Origin native size and guidance schema.
+      // Never retry quota, billing or safety failures with another model.
+      if (brief.poster && !adultMode && !requestedAdultContent) {
+        imageModel = 'Leonardo Lucid Origin';
+        try {
+          result = await env.AI.run('@cf/leonardo/lucid-origin', {
+            prompt: modelPrompt, width: dimensions[0], height: dimensions[1],
+            guidance: 5, steps: 24, seed
+          });
+        } catch (error) {
+          const detail = String(error?.message || '');
+          if (/quota|limit|neuron|billing|safety|moderation|policy|content|rate.limit/i.test(detail)
+            || !/no such model|model not found|unknown model|private model|account not allowed|model does not exist/i.test(detail)) throw error;
+          imageModel = 'FLUX.1 Schnell (резерв)';
+          result = await env.AI.run('@cf/black-forest-labs/flux-1-schnell', {prompt: modelPrompt.slice(0,2048), steps:4});
+          seedApplied = false;
+        }
+      } else {
+        result = await env.AI.run('@cf/black-forest-labs/flux-1-schnell', {prompt: modelPrompt.slice(0,2048), steps:4});
+        seedApplied = false;
+      }
     }
     return json({
       image: await outputDataUrl(result),
       referenceUsed: Boolean(reference),
       title: brief.title,
+      titleStyle: brief.titleStyle,
+      imageModel,
       poster: brief.poster,
       aspectRatio: brief.aspectRatio,
       focusApplied: novaFocus,
