@@ -75,6 +75,18 @@ try {
       assert.equal(imageRequests.length,0,'Puter must not call Cloudflare');
       assert.ok(await page.locator('.download-image').isVisible());
       assert.ok(await page.locator('#save-image-concept').isVisible());
+      assert.match(await page.locator('#image-autosave-status').innerText(),/Автоматично збережено/);
+      assert.ok(await page.locator('#save-image-concept').isDisabled());
+      const galleryPage=await context.newPage();
+      await galleryPage.route('**/*', route => new URL(route.request().url()).origin === url ? route.continue() : route.abort());
+      await galleryPage.goto(url,{waitUntil:'domcontentloaded'});
+      await galleryPage.locator('.nova-assistant-tile[data-go="library"]').click();
+      await galleryPage.locator('[data-gallery-download]').first().waitFor();
+      assert.equal(await galleryPage.locator('[data-gallery-download]').count(),1,'Generated image survives fresh page');
+      await galleryPage.locator('#gallery-import').setInputFiles({name:'restored.png',mimeType:'image/png',buffer:Buffer.from(mockImage.split(',')[1],'base64')});
+      await galleryPage.locator('[data-gallery-download]').nth(1).waitFor();
+      assert.match(await galleryPage.locator('.library').innerText(),/restored.png/);
+      await galleryPage.close();
       // Editing the previous image only attaches a local reference; no request until confirmed.
       await page.locator('#edit-generated-image').click();
       await page.locator('.reference-preview').waitFor();
