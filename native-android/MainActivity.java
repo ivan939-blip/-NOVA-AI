@@ -28,6 +28,11 @@ import java.util.concurrent.TimeUnit;
 
 public class MainActivity extends BridgeActivity {
   private TextToSpeech tts;
+  private long speechSerial=0;
+  private String activeSpeechId="";
+  private void emitSpeech(String type,String value,String id){
+    runOnUiThread(()->{if(id!=null&&id.equals(activeSpeechId))emit(type,value);});
+  }
   private SpeechRecognizer recognizer;
   private boolean cancelled = false;
   private final android.os.Handler handler = new android.os.Handler(android.os.Looper.getMainLooper());
@@ -174,6 +179,8 @@ public class MainActivity extends BridgeActivity {
     @JavascriptInterface public void speakWithVoice(String text,String voiceName,float rate,float pitch) {
       runOnUiThread(() -> {
         if(tts == null){emit("speech-error","TTS unavailable");return;}
+        activeSpeechId="nova-reply-"+(++speechSerial);
+        final String utteranceId=activeSpeechId;
         tts.stop();
         if(voiceName != null && !voiceName.isEmpty()){
           android.speech.tts.Voice selected=null;
@@ -186,17 +193,17 @@ public class MainActivity extends BridgeActivity {
         tts.setSpeechRate(Math.max(.82f,Math.min(.98f,rate)));
         tts.setPitch(Math.max(.86f,Math.min(1.08f,pitch)));
         tts.setOnUtteranceProgressListener(new android.speech.tts.UtteranceProgressListener(){
-          @Override public void onStart(String id){emit("speech-start","");}
-          @Override public void onDone(String id){emit("speech-end","");}
-          @Override public void onError(String id){emit("speech-error","Android TTS error");}
+          @Override public void onStart(String id){emitSpeech("speech-start","",id);}
+          @Override public void onDone(String id){emitSpeech("speech-end","",id);}
+          @Override public void onError(String id){emitSpeech("speech-error","Android TTS error",id);}
         });
         String spoken = text.replaceAll("\\s+", " ").trim();
         if (spoken.isEmpty()) { emit("speech-end",""); return; }
-        int result = tts.speak(spoken,TextToSpeech.QUEUE_FLUSH,null,"nova-reply");
+        int result = tts.speak(spoken,TextToSpeech.QUEUE_FLUSH,null,utteranceId);
         if(result == TextToSpeech.ERROR) emit("speech-error","Не вдалося запустити озвучення.");
       });
     }
-    @JavascriptInterface public void stopSpeaking(){runOnUiThread(() -> {if(tts!=null)tts.stop();});}
+    @JavascriptInterface public void stopSpeaking(){runOnUiThread(() -> {activeSpeechId="";if(tts!=null)tts.stop();});}
     @JavascriptInterface public void listen(){
       runOnUiThread(() -> {
         cancelled=false;
