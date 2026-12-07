@@ -1,3 +1,4 @@
+import {pdfFixture} from './pdf-fixture.mjs';
 import {docxFixture} from './docx-fixture.mjs';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
@@ -262,6 +263,21 @@ try {
     assert.equal(requests.at(-1).attachment.kind,'docx');
     assert.match(requests.at(-1).attachment.text,/Сума: 750 доларів/);
     assert.equal(requests.at(-1).attachment.truncated,false);
+
+    const beforePdf=requests.length;
+    await page.locator('#nova-chat-toolbox > summary').click();
+    await page.locator('#nova-chat-file').setInputFiles({name:'test.pdf',mimeType:'application/pdf',buffer:pdfFixture()});
+    await page.locator('#nova-chat-attachment').filter({hasText:'прочитано 2 із 2 сторінок'}).waitFor({timeout:60000});
+    assert.equal(requests.length,beforePdf,'Selecting PDF must not send document contents');
+    await page.locator('#chat-input').fill('Яка сума в PDF?');
+    await page.locator('.nova-chat-send').click();
+    await page.waitForFunction(()=>!document.querySelector('.nova-chat-send')?.disabled);
+    const attachment=requests.at(-1).attachment;
+    assert.equal(attachment.kind,'pdf');
+    assert.match(attachment.text,/\[Сторінка 1\]\s*NOVA test document/);
+    assert.match(attachment.text,/\[Сторінка 2\]\s*Total: 750 USD/);
+    assert.equal(attachment.pageCount,2);
+    assert.equal(attachment.truncated,false);
     await context.close();
   }
 } finally {
