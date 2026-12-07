@@ -9,7 +9,7 @@ import { quickMath } from './quick-math.js';
 import { speechText, chooseCharacterVoice, characterVoiceKey, speechParameters } from './speech-text.js';
 import { characterIdentity, characterDescription, messageIdentity, CHARACTER_CARDS, characterCard, characterChats, characterChatKey } from './character-identity.js';
 import { installProfile, normalizeProfile, learnStyle, PROFILE_OPTIONS, PROFILE_KEY } from './personal-profile.js';
-import { normalizeMemory, addMemory, memoryCommand, recallHistory, suggestMemory, memoryQuery, nameSuggestion, knownName, saveConfirmedName, automaticMemory, recoverNameCandidate } from './personal-memory.js';
+import { normalizeMemory, addMemory, memoryCommand, recallHistory, suggestMemory, memoryQuery, nameSuggestion, knownName, saveConfirmedName, automaticMemory, recoverNameCandidate, MEMORY_LIMIT, MEMORY_CATEGORIES, memoryCategory, searchMemory, relevantMemory, exportMemory, importMemory } from './personal-memory.js';
 import { supabase, isCloudReady } from './supabase.js';
 
 const $ = (s) => document.querySelector(s);
@@ -40,12 +40,35 @@ function installPersonalMemory() {
   if (!anchor) return;
   const panel = document.createElement('details');
   panel.className = 'studio-card personal-memory-panel';
-  panel.innerHTML = '<summary>✦ Особиста пам’ять (' + personalMemory.length + ' / 50)</summary><p>Нотатки зберігаються на цьому пристрої та надсилаються AI для відповідей у нових розмовах. Не додавай паролі чи інші секрети.</p><form id="memory-form"><label>Що NOVA має пам’ятати?<textarea id="memory-input" maxlength="240" required placeholder="Наприклад: люблю готичну музику"></textarea></label><button class="secondary" type="submit">Запам’ятати</button></form><p role="status" id="memory-status"></p><label class="identity-toggle"><input type="checkbox" id="memory-auto"> Автоматична пам’ять</label><p class="notice">Зберігати явно повідомлені ім’я, вподобання та проєкти з нових розмов без окремого підтвердження. Факти можна переглянути, змінити або видалити. Не зберігай секрети: фільтр не розпізнає всі приватні дані.</p><label class="identity-toggle"><input type="checkbox" id="memory-recall"> Використовувати попередні розмови</label><p class="notice">За згодою NOVA шукатиме відповідні фрагменти старих чатів і передаватиме їх AI. Вимкни, якщо не хочеш ділитися ними. Фільтр секретів не гарантує повної приватності.</p><button class="secondary" type="button" id="memory-recover-name">Відновити ім’я з попередніх чатів</button><div id="memory-suggestions"></div><div id="memory-items"></div><details id="nova-personal-profile" class="studio-card"></details><button class="secondary" type="button" id="memory-clear">Очистити пам’ять</button><p class="notice">Видалення нотатки не видаляє її з історії старих чатів.</p>';
+  panel.innerHTML = '<summary>✦ Особиста пам’ять (' + personalMemory.length + ' / '+MEMORY_LIMIT+')</summary><p>Нотатки зберігаються на цьому пристрої та надсилаються AI для відповідей у нових розмовах. Не додавай паролі чи інші секрети.</p><form id="memory-form"><label>Що NOVA має пам’ятати?<textarea id="memory-input" maxlength="240" required placeholder="Наприклад: люблю готичну музику"></textarea></label><button class="secondary" type="submit">Запам’ятати</button></form><p role="status" id="memory-status"></p><label class="identity-toggle"><input type="checkbox" id="memory-auto"> Автоматична пам’ять</label><p class="notice">Зберігати явно повідомлені ім’я, вподобання та проєкти з нових розмов без окремого підтвердження. Факти можна переглянути, змінити або видалити. Не зберігай секрети: фільтр не розпізнає всі приватні дані.</p><label class="identity-toggle"><input type="checkbox" id="memory-recall"> Використовувати попередні розмови</label><p class="notice">За згодою NOVA шукатиме відповідні фрагменти старих чатів і передаватиме їх AI. Вимкни, якщо не хочеш ділитися ними. Фільтр секретів не гарантує повної приватності.</p><button class="secondary" type="button" id="memory-recover-name">Відновити ім’я з попередніх чатів</button><div id="memory-suggestions"></div><label>Пошук спогадів<input id="memory-search" type="search" placeholder="Ім’я, музика, проєкт…"></label><label>Категорія<select id="memory-category"></select></label><div id="memory-items"></div><button class="secondary" type="button" id="memory-export">Завантажити резервну копію</button><label class="secondary">Відновити нотатки з копії<input type="file" id="memory-import" accept=".json,application/json" hidden></label><p class="notice">Копія містить особисті нотатки, не історію чатів чи налаштування профілю. Зберігай її приватно. Імпорт доповнює пам’ять, не замінюючи наявні нотатки.</p><details id="nova-personal-profile" class="studio-card"></details><button class="secondary" type="button" id="memory-clear">Очистити пам’ять</button><p class="notice">Видалення нотатки не видаляє її з історії старих чатів.</p>';
   const slot=$('#nova-chat-memory-slot'); if(slot) slot.append(panel); else anchor.after(panel);
   installProfile(panel,store);
   const items = panel.querySelector('#memory-items');
   const status = panel.querySelector('#memory-status');
   const input = panel.querySelector('#memory-input');
+  const search=panel.querySelector('#memory-search'),category=panel.querySelector('#memory-category');
+  for(const [key,title] of Object.entries(MEMORY_CATEGORIES)){const option=document.createElement('option');option.value=key;option.textContent=title;category.append(option);}
+  search.oninput=refresh;category.onchange=refresh;
+  panel.querySelector('#memory-export').onclick=()=>{
+    const blob=new Blob([exportMemory(personalMemory)],{type:'application/json'});
+    const url=URL.createObjectURL(blob),link=document.createElement('a');
+    link.href=url;link.download='NOVA-memory-'+new Date().toISOString().slice(0,10)+'.json';
+    document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
+    status.textContent='Резервну копію підготовлено. Перевір завантаження браузера.';
+  };
+  const importer=panel.querySelector('#memory-import');
+  importer.onchange=async()=>{
+    const file=importer.files?.[0];importer.value='';if(!file)return;
+    try{
+      if(file.size>500000)throw Error('Резервна копія завелика.');
+      const raw=await file.text();if(!panel.isConnected)return;
+      const result=importMemory(personalMemory,raw);
+      if(!result.added){status.textContent='Нових нотаток немає. Пропущено: '+result.skipped+'.';return;}
+      if(!window.confirm('Додати '+result.added+' нотаток із копії? Наявні залишаться.'))return;
+      if(!writePersonalMemory(result.notes))throw Error('Не вдалося зберегти нотатки.');
+      refresh();status.textContent='Додано: '+result.added+'. Пропущено: '+result.skipped+'.';
+    }catch(e){status.textContent=e.message;}
+  };
   const automatic = panel.querySelector('#memory-auto');
   automatic.checked = autoMemoryEnabled;
   automatic.onchange = () => {
@@ -82,13 +105,16 @@ function installPersonalMemory() {
         }
       }
     }
-    panel.querySelector('summary').textContent = '✦ Особиста пам’ять (' + personalMemory.length + ' / 50)';
+    panel.querySelector('summary').textContent = '✦ Особиста пам’ять (' + personalMemory.length + ' / '+MEMORY_LIMIT+')';
     items.replaceChildren();
-    personalMemory.forEach((fact, index) => {
+    const visible=searchMemory(personalMemory,search.value,category.value);
+    if(!visible.length){const empty=document.createElement('p');empty.textContent='Немає відповідних нотаток.';items.append(empty);}
+    visible.forEach(fact => {
+      const index=personalMemory.indexOf(fact);
       const row = document.createElement('div');
       row.className = 'saved';
       const label = document.createElement('p');
-      label.textContent = fact;
+      label.textContent = MEMORY_CATEGORIES[memoryCategory(fact)]+': '+fact;
       const edit = document.createElement('button');
       edit.type = 'button';
       edit.textContent = 'Змінити';
@@ -566,7 +592,7 @@ async function askNOVA(text, options={}) {
     const history=messages.slice(voiceConversationMode?-5:-20)
       .filter((m,i,items)=>!m.failed&&!(m.role==='nova'&&(m.text.startsWith('ДІАГНОСТИКА:')||m.text==='Модель не надіслала текстової відповіді. Спробуй ще раз.'))&&!(i===0&&m.role==='nova')&&!(i===items.length-1&&m.role==='user'&&m.text===text))
       .map(m=>({role:m.role==='nova'?'assistant':'user',content:String(m.text).slice(0,voiceConversationMode?500:2000)}));
-    const payload={messages:[...history,{role:'user',content:text}],attachment:options.attachment||undefined,research:options.research===true,stream:!voiceConversationMode,voiceMode:voiceConversationMode,personalMemory,personalProfile:normalizeProfile(store.get(PROFILE_KEY,null)),relatedHistory:recallEnabled?recallHistory(characterChats(conversations,activeCharacter),activeConversationId,memoryQuery(text,messages)):[],persona:characterDescription(activeCharacter),adultTone:Boolean(adult&&adultTone),styleMemory:adult&&adultTone&&adultLearning?adultVocabulary:undefined};
+    const payload={messages:[...history,{role:'user',content:text}],attachment:options.attachment||undefined,research:options.research===true,stream:!voiceConversationMode,voiceMode:voiceConversationMode,personalMemory:relevantMemory(personalMemory,memoryQuery(text,messages)),personalProfile:normalizeProfile(store.get(PROFILE_KEY,null)),relatedHistory:recallEnabled?recallHistory(characterChats(conversations,activeCharacter),activeConversationId,memoryQuery(text,messages)):[],persona:characterDescription(activeCharacter),adultTone:Boolean(adult&&adultTone),styleMemory:adult&&adultTone&&adultLearning?adultVocabulary:undefined};
     const requestChat=stream=>fetch(`${import.meta.env.BASE_URL}api/chat`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...payload,stream}),signal:controller.signal});
     const result=options.attachment?.kind==='image'?await fetch(`${import.meta.env.BASE_URL}api/vision`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({question:text,image:options.attachment.image}),signal:controller.signal}):await requestChat(payload.stream);
 
