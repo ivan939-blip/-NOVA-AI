@@ -140,6 +140,14 @@ try {
       await editor.locator('[data-crop]').selectOption('9:16');
       await editor.locator('[data-undo]').click();
       assert.equal(await editor.locator('[data-crop]').inputValue(),'original');
+      await editor.locator('[data-filter]').selectOption('mono');
+      assert.equal(await editor.locator('[data-filter]').inputValue(),'mono');
+      await editor.locator('[data-adjust="sharpness"]').focus();
+      await editor.locator('[data-adjust="sharpness"]').press('End');
+      assert.equal(await editor.locator('[data-adjust="sharpness"]').inputValue(),'100');
+      await editor.locator('[data-reset]').click();
+      assert.equal(await editor.locator('[data-filter]').inputValue(),'original');
+      assert.equal(await editor.locator('[data-adjust="sharpness"]').inputValue(),'0');
       await editor.locator('[data-before]').click();
       assert.equal(await editor.locator('[data-before]').getAttribute('aria-pressed'),'true');
       await editor.locator('[data-close]').click();
