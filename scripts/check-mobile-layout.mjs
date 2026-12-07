@@ -408,6 +408,28 @@ try {
     await page.locator('.work-plan').filter({hasText:'First fact'}).waitFor();
     assert.match(await page.locator('.work-plan').innerText(),/Second fact/);
     assert.equal(workPayload,previousPayload);
+
+    await page.locator('.app-shell > nav').getByRole('button',{name:'Головна',exact:true}).click();
+    await page.locator('.nova-assistant-tile[data-go="chat"]').click();
+    await page.locator('#nova-chat-new').click();
+    let routedPayload;
+    await page.route('**/api/chat',route=>{
+      routedPayload=route.request().postDataJSON();
+      return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({answer:'Готовий результат.'})});
+    });
+    await page.locator('#chat-input').fill('Знайди в інтернеті Київ');
+    await page.locator('.nova-chat-send').click();
+    await page.locator('.message.nova').last().getByText('Інструмент: Інтернет-пошук',{exact:true}).waitFor();
+    assert.equal(routedPayload.research,true);
+    await page.locator('#chat-input').fill('Створи документ Word');
+    await page.locator('.nova-chat-send').click();
+    await page.locator('.nova-export-answer summary').last().filter({hasText:'Зберегти: Документ Word'}).waitFor();
+    assert.equal(routedPayload.research,false);
+    const oldPayload=routedPayload;
+    await page.locator('#chat-input').fill('Знайди в інтернеті мій пароль');
+    await page.locator('.nova-chat-send').click();
+    await page.locator('.message.nova').last().getByText(/Не виконую інтернет-пошук/).waitFor();
+    assert.equal(routedPayload,oldPayload,'Blocked research must not send a request');
     await context.close();
   }
 } finally {
