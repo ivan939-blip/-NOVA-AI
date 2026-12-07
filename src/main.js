@@ -8,7 +8,7 @@ import { readDocx } from './docx-reader.js';
 import { quickMath } from './quick-math.js';
 import { speechText, chooseCharacterVoice, characterVoiceKey, speechParameters } from './speech-text.js';
 import { characterIdentity, characterDescription, messageIdentity, CHARACTER_CARDS, characterCard, characterChats, characterChatKey } from './character-identity.js';
-import { installProfile, normalizeProfile, PROFILE_KEY } from './personal-profile.js';
+import { installProfile, normalizeProfile, learnStyle, PROFILE_OPTIONS, PROFILE_KEY } from './personal-profile.js';
 import { normalizeMemory, addMemory, memoryCommand, recallHistory, suggestMemory, memoryQuery, nameSuggestion, knownName, saveConfirmedName, automaticMemory, recoverNameCandidate } from './personal-memory.js';
 import { supabase, isCloudReady } from './supabase.js';
 
@@ -531,6 +531,18 @@ async function askNOVA(text, options={}) {
   try {
     const math=!options.attachment&&!options.research?quickMath(text):null;
     if(math!==null){messages.push({role:'nova',text:math});return;}
+    if(!options.attachment&&!options.research){
+      const style=learnStyle(store.get(PROFILE_KEY,null),text);
+      if(style.locked){
+        messages.push({role:'nova',text:'Цей параметр задано вручну. Щоб дозволити його автоматичну зміну, відкрий Інструменти → Особиста пам’ять → Профіль і проєкти.'});
+        return;
+      }
+      if(style.changed){
+        const saved=store.set(PROFILE_KEY,style.profile);
+        messages.push({role:'nova',text:saved?'Домовилися. Збережено побажання щодо стилю: '+PROFILE_OPTIONS[style.key][style.option].toLocaleLowerCase('uk-UA')+'.':'Не вдалося зберегти побажання на пристрої.'});
+        return;
+      }
+    }
     const suggestedName = !options.attachment && !options.research ? nameSuggestion(messages) : null;
     const command = !options.attachment&&!options.research?memoryCommand(text):null;
     if (command) {
