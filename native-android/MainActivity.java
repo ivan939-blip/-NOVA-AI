@@ -95,12 +95,16 @@ public class MainActivity extends BridgeActivity {
       String mime;
       if("docx".equals(kind))mime="application/vnd.openxmlformats-officedocument.wordprocessingml.document";
       else if("xlsx".equals(kind))mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+      else if("pdf".equals(kind))mime="application/pdf";
       else return "INVALID_FORMAT";
       Uri uri=null;
       ContentResolver resolver=getContentResolver();
       try {
         byte[] bytes=Base64.decode(encoded,Base64.DEFAULT);
-        if(bytes.length<22||bytes.length>3000000||bytes[0]!=0x50||bytes[1]!=0x4b||bytes[2]!=3||bytes[3]!=4)return "INVALID_FILE";
+        if(bytes.length<22||bytes.length>3000000)return "INVALID_FILE";
+        if("pdf".equals(kind)){
+          if(bytes[0]!=0x25||bytes[1]!=0x50||bytes[2]!=0x44||bytes[3]!=0x46||bytes[4]!=0x2d)return "INVALID_FILE";
+        }else if(bytes[0]!=0x50||bytes[1]!=0x4b||bytes[2]!=3||bytes[3]!=4)return "INVALID_FILE";
         ContentValues values=new ContentValues();
         values.put(MediaStore.Downloads.DISPLAY_NAME,"NOVA-"+System.currentTimeMillis()+"."+kind);
         values.put(MediaStore.Downloads.MIME_TYPE,mime);
