@@ -1,0 +1,3 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {photoGeometry,normalizePhotoAdjustments} from '../src/local-photo-editor.js';
+test('rotation swaps dimensions and crop preserves chosen ratio',()=>{assert.deepEqual(photoGeometry(1200,800,{rotation:90}),{width:800,height:1200,scale:1,rotation:90});assert.equal(photoGeometry(1600,900,{crop:'1:1'}).width,900);assert.equal(photoGeometry(1600,900,{crop:'9:16'}).height,900);});
+test('limits large exports and clamps adjustments',()=>{assert.equal(photoGeometry(8000,4000,{}).width,4096);assert.equal(normalizePhotoAdjustments({brightness:999,saturation:-10,rotation:-90}).brightness,150);assert.equal(normalizePhotoAdjustments({rotation:-90}).rotation,270);assert.throws(()=>photoGeometry(0,100));});

@@ -630,3 +630,13 @@
 .nova-photo-tool-grid button{min-width:0;min-height:44px;padding:8px;border:1px solid #72333e;border-radius:10px;color:#f8e4e8;background:#251018;overflow-wrap:anywhere}
 .nova-photo-tool-grid button.selected{border-color:#ff8796;background:#541522;color:#fff}
 .nova-photo-tools small{line-height:1.5;color:#d9b9c0}
+
+.nova-local-photo-editor{position:fixed;inset:0;margin:0;padding:12px;width:100%;height:100%;max-width:none;max-height:none;border:0;background:#10070d;color:#fbe9ec;overflow:auto;box-sizing:border-box}
+.nova-local-photo-editor::backdrop{background:#10070d}
+.nova-local-photo-editor header{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
+.nova-local-photo-editor button,.nova-local-photo-editor select{min-height:44px;border:1px solid #7c3543;border-radius:10px;background:#35121c;color:#fff;padding:8px 12px}
+.nova-local-preview{display:flex;justify-content:center;background:#080508;border-radius:12px;min-height:160px}
+.nova-local-preview canvas{display:block;max-width:100%;max-height:38vh;object-fit:contain;height:auto;width:auto}
+.nova-local-controls{display:grid;gap:10px;margin:12px auto;max-width:720px}
+.nova-local-controls label{display:block;font-size:14px}.nova-local-controls input[type=range]{display:block;width:100%;accent-color:#e94b67}.nova-local-controls output{float:right}.nova-local-controls select{display:block;width:100%;margin-top:4px}
+.nova-local-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.nova-local-actions button[aria-pressed=true]{background:#8c263c}.nova-local-controls p{font-size:13px;color:#dcbfc6}
