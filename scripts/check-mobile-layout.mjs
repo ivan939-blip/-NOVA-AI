@@ -67,10 +67,15 @@ try {
       },mockImage);
       await page.route('**/api/image',route=>{imageRequests.push(route.request().postDataJSON());return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({image:mockImage,seedApplied:true})});});
       // Exercise the default Puter path before exhausting its mocked quota.
-      page.once('dialog',d=>d.accept());
+      // Text generation must start without a confirmation dialog.
+      const unexpectedDialogs=[];
+      const onUnexpectedDialog=async d=>{unexpectedDialogs.push(d.message());await d.dismiss();};
+      page.on('dialog',onUnexpectedDialog);
       await page.locator('#image-prompt').fill('Квадратна обкладинка 3 на 3 Dark Angel Dark');
       await page.locator('#generate-image').click();
       await waitForImage();
+      page.off('dialog',onUnexpectedDialog);
+      assert.deepEqual(unexpectedDialogs,[],'Text generation must not open a confirmation dialog');
       const puterCalls=await page.evaluate(()=>window.__puterTest.calls);
       assert.equal(puterCalls.length,1);
       assert.equal(puterCalls[0].prompt,'Квадратна обкладинка 3 на 3 Dark Angel Dark');
