@@ -10,6 +10,7 @@ import { speechText, chooseCharacterVoice, characterVoiceKey, speechParameters }
 import { characterIdentity, characterDescription, messageIdentity, CHARACTER_CARDS, characterCard, characterChats, characterChatKey } from './character-identity.js';
 import { installProfile, normalizeProfile, learnStyle, PROFILE_OPTIONS, PROFILE_KEY } from './personal-profile.js';
 import { normalizeMemory, addMemory, memoryCommand, recallHistory, suggestMemory, memoryQuery, nameSuggestion, knownName, saveConfirmedName, automaticMemory, recoverNameCandidate, MEMORY_LIMIT, MEMORY_CATEGORIES, memoryCategory, searchMemory, relevantMemory, exportMemory, importMemory } from './personal-memory.js';
+import { readCloudMemory, saveCloudMemory, deleteCloudMemory, mergeCloudNotes } from './cloud-memory.js';
 import { supabase, isCloudReady } from './supabase.js';
 
 const $ = (s) => document.querySelector(s);
@@ -35,14 +36,71 @@ function rememberFact(value) {
   if (result.status !== 'added') return 'Напиши непорожню нотатку до 240 символів.';
   return writePersonalMemory(result.items) ? 'Зберегла нотатку в пам’яті цього пристрою.' : 'Не вдалося зберегти нотатку на пристрої.';
 }
+function bindCloudMemory(panel,onRestored){
+ const root=panel.querySelector('#nova-cloud-memory');if(!root)return;
+ const q=id=>root.querySelector('#cloud-memory-'+id),status=q('status');
+ const userId=session?.user?.id;
+ const ready=Boolean(supabase&&userId);
+ let loaded=false,snapshot=null,busy=false;
+ const valid=()=>root.isConnected&&session?.user?.id===userId&&ready;
+ q('account').textContent=ready?'Акаунт: '+(session.user.email||'NOVA ID'):'Для хмарної копії потрібен налаштований Supabase та вхід до NOVA ID.';
+ function controls(){
+  q('check').disabled=!valid()||busy;
+  q('save').disabled=!valid()||busy||!loaded;
+  for(const action of ['merge','restore','delete'])q(action).disabled=!valid()||busy||!loaded||!snapshot;
+ }
+ const show=()=>{status.textContent=snapshot?'Хмарна копія: '+snapshot.notes.length+' нотаток, версія '+snapshot.revision+'.':'Хмарної копії ще немає.';};
+ const run=async action=>{
+  if(!valid()||busy)return;
+  busy=true;controls();
+  try{await action();}
+  catch(e){if(valid()){loaded=false;snapshot=null;status.textContent=e.message||'Помилка хмарної пам’яті.';}}
+  finally{busy=false;controls();}
+ };
+ q('check').onclick=()=>run(async()=>{
+  const result=await readCloudMemory(supabase,userId);
+  if(!valid())return;snapshot=result;loaded=true;show();
+ });
+ q('save').onclick=()=>{
+  if(!valid()||!loaded||busy)return;
+  if(!window.confirm('Зберегти '+personalMemory.length+' локальних нотаток в акаунт '+(session.user.email||'NOVA ID')+'? Це замінить попередню хмарну копію, якщо вона є.'))return;
+  void run(async()=>{
+   const result=await saveCloudMemory(supabase,userId,personalMemory,snapshot?.revision??null);
+   if(!valid())return;snapshot=result;loaded=true;show();
+  });
+ };
+ q('merge').onclick=()=>{
+  if(!valid()||!loaded||!snapshot||busy)return;
+  const result=mergeCloudNotes(personalMemory,snapshot.notes);
+  if(!result.added){status.textContent='Нових спогадів немає. Пропущено: '+result.skipped+'.';return;}
+  if(!window.confirm('Додати '+result.added+' спогадів із копії до локальної пам’яті цього пристрою?'))return;
+  if(!writePersonalMemory(result.notes)){status.textContent='Не вдалося записати пам’ять.';return;}
+  onRestored();status.textContent='Додано '+result.added+'. Пропущено '+result.skipped+'.';
+ };
+ q('restore').onclick=()=>{
+  if(!valid()||!loaded||!snapshot||busy)return;
+  if(!window.confirm('Замінити всі '+personalMemory.length+' локальних нотаток на '+snapshot.notes.length+' із хмарної копії? Спочатку можна завантажити локальну резервну копію.'))return;
+  if(!writePersonalMemory(snapshot.notes)){status.textContent='Не вдалося відновити пам’ять.';return;}
+  onRestored();status.textContent='Локальну пам’ять відновлено з хмари.';
+ };
+ q('delete').onclick=()=>{
+  if(!valid()||!loaded||!snapshot||busy||!window.confirm('Видалити хмарну копію? Локальні нотатки залишаться.'))return;
+  void run(async()=>{
+   await deleteCloudMemory(supabase,userId,snapshot.revision);
+   if(!valid())return;snapshot=null;loaded=true;status.textContent='Хмарну копію видалено. Локальна пам’ять залишилася.';
+  });
+ };
+ controls();
+}
 function installPersonalMemory() {
   const anchor = $('.chat-topbar');
   if (!anchor) return;
   const panel = document.createElement('details');
   panel.className = 'studio-card personal-memory-panel';
-  panel.innerHTML = '<summary>✦ Особиста пам’ять (' + personalMemory.length + ' / '+MEMORY_LIMIT+')</summary><p>Нотатки зберігаються на цьому пристрої та надсилаються AI для відповідей у нових розмовах. Не додавай паролі чи інші секрети.</p><form id="memory-form"><label>Що NOVA має пам’ятати?<textarea id="memory-input" maxlength="240" required placeholder="Наприклад: люблю готичну музику"></textarea></label><button class="secondary" type="submit">Запам’ятати</button></form><p role="status" id="memory-status"></p><label class="identity-toggle"><input type="checkbox" id="memory-auto"> Автоматична пам’ять</label><p class="notice">Зберігати явно повідомлені ім’я, вподобання та проєкти з нових розмов без окремого підтвердження. Факти можна переглянути, змінити або видалити. Не зберігай секрети: фільтр не розпізнає всі приватні дані.</p><label class="identity-toggle"><input type="checkbox" id="memory-recall"> Використовувати попередні розмови</label><p class="notice">За згодою NOVA шукатиме відповідні фрагменти старих чатів і передаватиме їх AI. Вимкни, якщо не хочеш ділитися ними. Фільтр секретів не гарантує повної приватності.</p><button class="secondary" type="button" id="memory-recover-name">Відновити ім’я з попередніх чатів</button><div id="memory-suggestions"></div><label>Пошук спогадів<input id="memory-search" type="search" placeholder="Ім’я, музика, проєкт…"></label><label>Категорія<select id="memory-category"></select></label><div id="memory-items"></div><button class="secondary" type="button" id="memory-export">Завантажити резервну копію</button><label class="secondary">Відновити нотатки з копії<input type="file" id="memory-import" accept=".json,application/json" hidden></label><p class="notice">Копія містить особисті нотатки, не історію чатів чи налаштування профілю. Зберігай її приватно. Імпорт доповнює пам’ять, не замінюючи наявні нотатки.</p><details id="nova-personal-profile" class="studio-card"></details><button class="secondary" type="button" id="memory-clear">Очистити пам’ять</button><p class="notice">Видалення нотатки не видаляє її з історії старих чатів.</p>';
+  panel.innerHTML = '<summary>✦ Особиста пам’ять (' + personalMemory.length + ' / '+MEMORY_LIMIT+')</summary><p>Нотатки зберігаються на цьому пристрої та надсилаються AI для відповідей у нових розмовах. Не додавай паролі чи інші секрети.</p><form id="memory-form"><label>Що NOVA має пам’ятати?<textarea id="memory-input" maxlength="240" required placeholder="Наприклад: люблю готичну музику"></textarea></label><button class="secondary" type="submit">Запам’ятати</button></form><p role="status" id="memory-status"></p><label class="identity-toggle"><input type="checkbox" id="memory-auto"> Автоматична пам’ять</label><p class="notice">Зберігати явно повідомлені ім’я, вподобання та проєкти з нових розмов без окремого підтвердження. Факти можна переглянути, змінити або видалити. Не зберігай секрети: фільтр не розпізнає всі приватні дані.</p><label class="identity-toggle"><input type="checkbox" id="memory-recall"> Використовувати попередні розмови</label><p class="notice">За згодою NOVA шукатиме відповідні фрагменти старих чатів і передаватиме їх AI. Вимкни, якщо не хочеш ділитися ними. Фільтр секретів не гарантує повної приватності.</p><button class="secondary" type="button" id="memory-recover-name">Відновити ім’я з попередніх чатів</button><div id="memory-suggestions"></div><label>Пошук спогадів<input id="memory-search" type="search" placeholder="Ім’я, музика, проєкт…"></label><label>Категорія<select id="memory-category"></select></label><div id="memory-items"></div><button class="secondary" type="button" id="memory-export">Завантажити резервну копію</button><label class="secondary">Відновити нотатки з копії<input type="file" id="memory-import" accept=".json,application/json" hidden></label><p class="notice">Копія містить особисті нотатки, не історію чатів чи налаштування профілю. Зберігай її приватно. Імпорт доповнює пам’ять, не замінюючи наявні нотатки.</p><details class="studio-card" id="nova-cloud-memory"><summary>☁ Хмарна пам’ять NOVA ID</summary><p>Хмарна копія містить лише особисті нотатки. Нічого не надсилається автоматично. Локальна пам’ять спільна для цього пристрою; не перенось чужі нотатки між акаунтами.</p><p id="cloud-memory-account"></p><p id="cloud-memory-status" role="status"></p><button type="button" class="secondary" id="cloud-memory-check">Перевірити хмарну копію</button><button type="button" class="secondary" id="cloud-memory-save">Зберегти в хмару</button><button type="button" class="secondary" id="cloud-memory-merge">Додати спогади з хмари</button><button type="button" class="secondary" id="cloud-memory-restore">Відновити точну копію</button><button type="button" class="secondary" id="cloud-memory-delete">Видалити хмарну копію</button><p>Копія не є наскрізно зашифрованою. Не зберігай паролі або чутливі дані. Для автоматичної синхронізації потрібен окремий наступний етап.</p></details><details id="nova-personal-profile" class="studio-card"></details><button class="secondary" type="button" id="memory-clear">Очистити пам’ять</button><p class="notice">Видалення нотатки не видаляє її з історії старих чатів.</p>';
   const slot=$('#nova-chat-memory-slot'); if(slot) slot.append(panel); else anchor.after(panel);
   installProfile(panel,store);
+  bindCloudMemory(panel,()=>refresh());
   const items = panel.querySelector('#memory-items');
   const status = panel.querySelector('#memory-status');
   const input = panel.querySelector('#memory-input');
