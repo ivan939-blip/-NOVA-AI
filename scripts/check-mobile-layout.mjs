@@ -188,6 +188,32 @@ try {
     assert.ok(Math.abs(stageBefore.height-stageDuring.height)<=1,'Voice status must not shrink messages');
     await page.locator('#nova-vex-stop').click();
     assert.equal(await page.locator('#nova-vex-stop').isVisible(),false);
+
+    // Exercise a complete voice turn through a simulated Android bridge.
+    await page.locator('#clear-persona').click();
+    await page.evaluate(()=>{
+      window.__voiceTest={listens:0,stops:0,spoken:0};
+      window.NovaVoice={
+        listen(){window.__voiceTest.listens++;},
+        stopListening(){window.__voiceTest.stops++;},
+        stopSpeaking(){},
+        getUkrainianVoices(){return '[]';},
+        speakWithVoice(){window.__voiceTest.spoken++;},
+        speak(){window.__voiceTest.spoken++;}
+      };
+    });
+    await page.locator('#nova-chat-toolbox > summary').click();
+    await page.locator('.nova-chat-voice-settings > summary').click();
+    await page.locator('#voice-conversation').click();
+    await page.waitForFunction(()=>window.__voiceTest.listens===1);
+    await page.evaluate(()=>window.dispatchEvent(new CustomEvent('nova-native-voice',{detail:{type:'recognition-result',value:'Перевірка голосового діалогу'}})));
+    await page.waitForFunction(()=>window.__voiceTest.spoken===1);
+    await page.evaluate(()=>window.dispatchEvent(new CustomEvent('nova-native-voice',{detail:{type:'speech-end'}})));
+    await page.waitForFunction(()=>window.__voiceTest.listens===2);
+    await page.locator('.app-shell > nav').getByRole('button',{name:'Головна',exact:true}).click();
+    assert.ok(await page.evaluate(()=>window.__voiceTest.stops>0),'Leaving chat stops microphone');
+    await page.evaluate(()=>window.dispatchEvent(new CustomEvent('nova-native-voice',{detail:{type:'recognition-result',value:'Запізніла фраза'}})));
+    assert.equal(await page.evaluate(()=>window.__voiceTest.listens),2);
     await context.close();
   }
 } finally {
