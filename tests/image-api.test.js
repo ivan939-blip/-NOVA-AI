@@ -309,3 +309,38 @@ test('does not fall back when cover model rejects safety or quota', async () => 
     assert.equal(res.status,502);assert.equal(calls,1);
   }
 });
+
+
+test('removes natural language location phrase but preserves title spelling', async () => {
+  const prompt='Зроби картинку в стилі кіберпанк готівки та індустріал Денс 3 на 3 додай текст на картинку Fark Angel Dark';
+  const res=await post(JSON.stringify({prompt}),{AI:{run:async (_model,options)=>{
+    assert.match(options.prompt,/black feathered wings/);
+    assert.doesNotMatch(options.prompt,/Fark Angel Dark|на картинку/);
+    return {image:'YWJj'};
+  }}});
+  assert.equal(res.status,200);
+  const body=await res.json();assert.equal(body.title,'Fark Angel Dark');assert.equal(body.aspectRatio,'1:1');
+});
+test('art planner expands the actual title and preserves exact overlay separately', async () => {
+  const calls=[];
+  const res=await post(JSON.stringify({prompt:'Готична обкладинка 3:3 додай текст на картинку «Вовк Одинак»',smartArt:true}),{AI:{run:async (model,options)=>{
+    calls.push(model);
+    if(calls.length===1){
+      assert.equal(model,'@cf/zai-org/glm-4.7-flash');
+      assert.equal(JSON.parse(options.messages[1].content).title,'Вовк Одинак');
+      return {response:'A lone black wolf stands on a rocky ridge beneath a luminous moon, with distant gothic ruins and rich blue light.'};
+    }
+    assert.match(options.prompt,/A lone black wolf/);
+    return {image:'YWJj'};
+  }}});
+  const data=await res.json();assert.equal(res.status,200);assert.equal(data.title,'Вовк Одинак');assert.equal(data.artPlanApplied,true);
+  assert.equal(calls.length,2);
+});
+test('unavailable planner falls back to the local brief, not a fake AI plan', async () => {
+  let calls=0;
+  const res=await post(JSON.stringify({prompt:'Готична обкладинка, напиши Dark Angel Dark',smartArt:true}),{AI:{run:async (_model,options)=>{
+    if(++calls===1)throw Error('model unavailable');
+    assert.match(options.prompt,/black feathered wings/);return {image:'YWJj'};
+  }}});
+  assert.equal(res.status,200);assert.equal((await res.json()).artPlanApplied,false);
+});
