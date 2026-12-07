@@ -54,6 +54,11 @@ try {
     await page.locator('#image-prompt').fill('Гірський пейзаж на світанку');
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'Image Studio must not overflow horizontally');
     if(width===393){
+      const waitForImage=async()=>{
+        await page.locator('#generate-image:enabled').waitFor();
+        await page.locator('.generated-image img').waitFor();
+        await page.locator('.generated-image img').evaluate(el=>el.decode());
+      };
       const mockImage=await page.evaluate(()=>{const canvas=document.createElement('canvas');canvas.width=16;canvas.height=16;return canvas.toDataURL('image/png');});
       const imageRequests=[];
       await page.evaluate(source=>{
@@ -65,7 +70,7 @@ try {
       page.once('dialog',d=>d.accept());
       await page.locator('#image-prompt').fill('Квадратна обкладинка 3 на 3 Dark Angel Dark');
       await page.locator('#generate-image').click();
-      await page.locator('.generated-image img').waitFor();
+      await waitForImage();
       const puterCalls=await page.evaluate(()=>window.__puterTest.calls);
       assert.equal(puterCalls.length,1);
       assert.equal(puterCalls[0].prompt,'Квадратна обкладинка 3 на 3 Dark Angel Dark');
@@ -94,21 +99,23 @@ try {
       await page.locator('#image-prompt').fill('Заміни фон на троянди');
       page.once('dialog',d=>d.accept());
       await page.locator('#generate-image').click();
-      await page.locator('.generated-image img').waitFor();
+      await waitForImage();
       const edit=await page.evaluate(()=>window.__puterTest.calls.at(-1));
       assert.match(edit.prompt,/Заміни фон на троянди/);
       assert.match(edit.options.input_images[0],/^data:image\/jpeg;base64,/);
       assert.deepEqual(edit.options.ratio,{w:1,h:1});
       assert.equal(imageRequests.length,0);
       await page.locator('#clear-image-reference').click();
+      const priorImage=await page.locator('.generated-image img').getAttribute('src');
       await page.evaluate(()=>{window.__puterTest.remaining=0;});
       await page.locator('#image-prompt').fill('Гірський пейзаж на світанку');
       await page.locator('#generate-image').click();
       await page.locator('#generate-cloud-image').waitFor();
       assert.equal(await page.evaluate(()=>window.__puterTest.calls.length),2,'Exhausted quota must not send another request');
       assert.equal(imageRequests.length,0,'Fallback must require a separate click');
+      assert.equal(await page.locator('.generated-image img').getAttribute('src'),priorImage,'Quota failure must preserve the previous image');
       await page.locator('#generate-cloud-image').click();
-      await page.locator('.generated-image img').waitFor();
+      await waitForImage();
       assert.equal(imageRequests[0].prompt,'Гірський пейзаж на світанку');
       assert.equal(imageRequests[0].novaFocus,'auto');
       assert.equal(imageRequests[0].strictPrompt,true);
@@ -117,7 +124,7 @@ try {
       await page.locator('#generate-image').click();
       await page.locator('#generate-cloud-image').waitFor();
       await page.locator('#generate-cloud-image').click();
-      await page.locator('.generated-image img').waitFor();
+      await waitForImage();
       assert.equal(imageRequests[1].prompt,imageRequests[0].prompt,'Repeat must not duplicate builder text');
       assert.ok(await page.locator('.download-image').isVisible());
       await page.unroute('**/api/image');
@@ -126,7 +133,7 @@ try {
       await page.locator('#generate-image').click();
       await page.locator('#generate-cloud-image').waitFor();
       await page.locator('#generate-cloud-image').click();
-      await page.locator('.generated-image img').waitFor();
+      await waitForImage();
       const rendered=await page.locator('.generated-image img').evaluate(async el=>{
         await el.decode();const canvas=document.createElement('canvas');canvas.width=el.naturalWidth;canvas.height=el.naturalHeight;
         const ctx=canvas.getContext('2d');ctx.drawImage(el,0,0);
