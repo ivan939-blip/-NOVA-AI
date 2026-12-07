@@ -227,6 +227,18 @@ try {
     await page.locator('#chat-input').fill('Привіт, NOVA');
     await page.locator('#chat-form button[type="submit"], #chat-form .nova-chat-send').click();
     await page.locator('.message.nova .message-body p').filter({hasText:'Тестова відповідь NOVA.'}).waitFor();
+    if(width===393){
+      await page.evaluate(()=>{
+        navigator.clipboard.writeText=async text=>{window.__copiedReply=text;};
+      });
+      const reply=page.locator('.message.nova').filter({hasText:'Тестова відповідь NOVA.'});
+      const copy=reply.getByRole('button',{name:'Копіювати відповідь',exact:true});
+      assert.equal(await copy.locator('svg').count(),1);
+      assert.equal((await copy.textContent()).trim(),'');
+      await copy.click();
+      assert.equal(await page.evaluate(()=>window.__copiedReply),'Тестова відповідь NOVA.');
+      assert.equal(await reply.locator('.nova-copy-status').textContent(),'Скопійовано');
+    }
     const chatLayout=await page.evaluate(()=>{
       const composer=document.querySelector('#chat-form').getBoundingClientRect();
       const nav=document.querySelector('.app-shell > nav').getBoundingClientRect();
