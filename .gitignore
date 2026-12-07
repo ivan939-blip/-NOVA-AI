@@ -8,3 +8,5 @@ release-verify/
 .env
 .env.local
 scripts/nova-video-config.ps1
+
+public/pdf-runtime/
