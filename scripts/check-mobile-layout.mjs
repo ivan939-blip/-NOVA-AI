@@ -1,3 +1,4 @@
+import {docxFixture} from './docx-fixture.mjs';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { mkdir } from 'node:fs/promises';
@@ -250,6 +251,17 @@ try {
     assert.equal(visionPayload.question,'Що на фото?');
     assert.deepEqual(Object.keys(visionPayload).sort(),['image','question']);
     assert.equal(requests.length,2,'Photo must not go to ordinary text model');
+
+    await page.locator('#nova-chat-toolbox > summary').click();
+    await page.locator('#nova-chat-file').setInputFiles({name:'test.docx',mimeType:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',buffer:docxFixture()});
+    await page.locator('#nova-chat-attachment').filter({hasText:'Файл: test.docx'}).waitFor();
+    assert.equal(requests.length,2,'Selecting Word must not send text until requested');
+    await page.locator('#chat-input').fill('Підсумуй документ');
+    await page.locator('.nova-chat-send').click();
+    await page.waitForFunction(()=>!document.querySelector('.nova-chat-send')?.disabled);
+    assert.equal(requests.at(-1).attachment.kind,'docx');
+    assert.match(requests.at(-1).attachment.text,/Сума: 750 доларів/);
+    assert.equal(requests.at(-1).attachment.truncated,false);
     await context.close();
   }
 } finally {
