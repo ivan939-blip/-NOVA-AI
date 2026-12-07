@@ -16,6 +16,7 @@ import { speechText, chooseCharacterVoice, characterVoiceKey, speechParameters }
 import { characterIdentity, characterDescription, messageIdentity, CHARACTER_CARDS, characterCard, characterChats, characterChatKey } from './character-identity.js';
 import { installProfile, normalizeProfile, learnStyle, PROFILE_OPTIONS, PROFILE_KEY } from './personal-profile.js';
 import { normalizeMemory, addMemory, memoryCommand, recallHistory, suggestMemory, memoryQuery, nameSuggestion, knownName, saveConfirmedName, automaticMemory, recoverNameCandidate, MEMORY_LIMIT, MEMORY_CATEGORIES, memoryCategory, searchMemory, relevantMemory, exportMemory, importMemory } from './personal-memory.js';
+import { accountMemoryKey, initialAccountMemory, synchronizeAccountMemory } from './account-memory-sync.js';
 import { readCloudMemory, saveCloudMemory, deleteCloudMemory, mergeCloudNotes } from './cloud-memory.js';
 import { supabase, isCloudReady } from './supabase.js';
 
@@ -25,13 +26,54 @@ const store = {
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { console.warn('NOVA local storage write failed',e); return false; } }
 };
 let personalMemory = normalizeMemory(store.get('nova-personal-memory', []));
+let accountMemoryId=null,accountSyncState=null,accountSyncEpoch=0,accountSyncBusy=false,accountSyncTimer=null,accountSyncStatus='';
 let autoMemoryEnabled = store.get('nova-auto-memory', false) === true;
 let recallEnabled = store.get('nova-cross-chat-recall', false) === true;
 function writePersonalMemory(items) {
   const next = normalizeMemory(items);
+  if(accountMemoryId&&accountSyncState?.enabled){
+    if(!commitAccountMemory({...accountSyncState,notes:next}))return false;
+    scheduleAccountSync();return true;
+  }
   if (!store.set('nova-personal-memory', next)) return false;
   personalMemory = next;
   return true;
+}
+function commitAccountMemory(next){
+ if(!accountMemoryId||!store.set(accountMemoryKey(accountMemoryId),next))return false;
+ accountSyncState=next;personalMemory=normalizeMemory(next.notes);return true;
+}
+function activateAccountMemory(id){
+ if(id===accountMemoryId&&accountSyncState?.enabled)return;
+ accountSyncEpoch++;clearTimeout(accountSyncTimer);accountSyncBusy=false;accountMemoryId=null;accountSyncState=null;
+ personalMemory=normalizeMemory(store.get('nova-personal-memory',[]));
+ const saved=id?store.get(accountMemoryKey(id),null):null;
+ if(saved?.enabled===true&&Array.isArray(saved.notes)){
+  accountMemoryId=id;accountSyncState=saved;personalMemory=normalizeMemory(saved.notes);
+  accountSyncStatus='Очікує синхронізації.';scheduleAccountSync();
+ }else accountSyncStatus='';
+}
+function updateAccountSyncStatus(message){
+ accountSyncStatus=message;
+ const el=$('#cloud-memory-auto-status');if(el)el.textContent=message;
+}
+function scheduleAccountSync(){
+ clearTimeout(accountSyncTimer);
+ if(accountMemoryId&&accountSyncState?.enabled)accountSyncTimer=setTimeout(()=>void syncAccountMemory(),1200);
+}
+async function syncAccountMemory(){
+ if(!supabase||!accountMemoryId||session?.user?.id!==accountMemoryId||accountSyncBusy||!accountSyncState?.enabled)return;
+ const id=accountMemoryId,epoch=accountSyncEpoch;
+ const valid=()=>accountMemoryId===id&&session?.user?.id===id&&accountSyncEpoch===epoch&&accountSyncState?.enabled===true;
+ accountSyncBusy=true;updateAccountSyncStatus('Синхронізація…');
+ try{
+  const outcome=await synchronizeAccountMemory({client:supabase,userId:id,state:accountSyncState,readState:()=>accountSyncState,commit:commitAccountMemory,isCurrent:valid});
+  if(!valid())return;
+  updateAccountSyncStatus(({synced:'Синхронізовано.',pending:'Є нові локальні зміни.',conflict:'Конфлікт версій. Автозапис зупинено; обери копію вручну.',private:'Нотатки містять ймовірні секрети. Вилучи їх перед синхронізацією.',storage:'Не вдалося записати локальну копію.'})[outcome]||'Синхронізацію зупинено.');
+  if(outcome==='synced'){const panel=$('.personal-memory-panel');panel?.dispatchEvent(new Event('nova-memory-refresh'));}
+  if(outcome==='pending')scheduleAccountSync();
+ }catch(e){if(valid())updateAccountSyncStatus('Хмара недоступна або версія змінилася. Локальні зміни збережено.');}
+ finally{if(valid())accountSyncBusy=false;}
 }
 function rememberFact(value) {
   const identity=nameSuggestion([{role:'user',text:value}]);
@@ -47,13 +89,19 @@ function bindCloudMemory(panel,onRestored){
  const q=id=>root.querySelector('#cloud-memory-'+id),status=q('status');
  const userId=session?.user?.id;
  const ready=Boolean(supabase&&userId);
+ const auto=()=>accountMemoryId===userId&&accountSyncState?.enabled===true;
  let loaded=false,snapshot=null,busy=false;
  const valid=()=>root.isConnected&&session?.user?.id===userId&&ready;
  q('account').textContent=ready?'Акаунт: '+(session.user.email||'NOVA ID'):'Для хмарної копії потрібен налаштований Supabase та вхід до NOVA ID.';
  function controls(){
-  q('check').disabled=!valid()||busy;
-  q('save').disabled=!valid()||busy||!loaded;
-  for(const action of ['merge','restore','delete'])q(action).disabled=!valid()||busy||!loaded||!snapshot;
+  q('check').disabled=!valid()||busy||auto();
+  q('save').disabled=!valid()||busy||!loaded||auto();
+  for(const action of ['merge','restore','delete'])q(action).disabled=!valid()||busy||!loaded||!snapshot||auto();
+  q('auto-toggle').disabled=!valid()||busy;
+  q('auto-now').disabled=!valid()||busy||!auto();
+  q('auto-resolve').disabled=!valid()||busy||!auto();
+  q('auto-toggle').textContent=auto()?'Вимкнути автосинхронізацію':'Увімкнути автосинхронізацію';
+  q('auto-status').textContent=auto()?accountSyncStatus:'Автосинхронізацію вимкнено.';
  }
  const show=()=>{status.textContent=snapshot?'Хмарна копія: '+snapshot.notes.length+' нотаток, версія '+snapshot.revision+'.':'Хмарної копії ще немає.';};
  const run=async action=>{
@@ -62,6 +110,45 @@ function bindCloudMemory(panel,onRestored){
   try{await action();}
   catch(e){if(valid()){loaded=false;snapshot=null;status.textContent=e.message||'Помилка хмарної пам’яті.';}}
   finally{busy=false;controls();}
+ };
+ q('auto-toggle').onclick=()=>{
+  if(!valid()||busy)return;
+  if(auto()){
+   if(!window.confirm('Вимкнути синхронізацію? Нотатки акаунта залишаться у його локальній і хмарній копіях. NOVA повернеться до пам’яті пристрою.'))return;
+   if(!store.set(accountMemoryKey(userId),{...accountSyncState,enabled:false})){status.textContent='Не вдалося зберегти налаштування.';return;}
+   activateAccountMemory(null);onRestored();controls();return;
+  }
+  if(!window.confirm('Увімкнути автоматичний обмін нотатками для '+(session.user.email||'NOVA ID')+'? Хмарні записи не мають наскрізного шифрування.'))return;
+  void run(async()=>{
+   const remote=await readCloudMemory(supabase,userId);if(!valid())return;
+   const saved=store.get(accountMemoryKey(userId),null);
+   let next;
+   if(saved&&Array.isArray(saved.notes)){next={...saved,enabled:true};}
+   else{
+    const useDevice=!remote&&window.confirm('Хмарної копії немає. Скопіювати поточні нотатки пристрою до цього акаунта? Переконайся, що вони твої. Скасувати = почати з порожньої пам’яті.');
+    next=initialAccountMemory(remote,useDevice?personalMemory:[]);
+   }
+   if(!store.set(accountMemoryKey(userId),next))throw Error('Не вдалося створити локальну пам’ять акаунта.');
+   activateAccountMemory(userId);onRestored();controls();
+  });
+ };
+ q('auto-now').onclick=()=>{if(valid()&&auto())void syncAccountMemory();};
+ q('auto-resolve').onclick=()=>{
+  if(!valid()||!auto()||busy||accountSyncBusy)return;
+  void run(async()=>{
+   const remote=await readCloudMemory(supabase,userId);if(!valid()||!auto())return;
+   const local=accountSyncState.notes.slice();
+   if(window.confirm('Залишити хмарну копію ('+(remote?.notes.length??0)+' нотаток) і замінити нею локальну пам’ять цього акаунта?')){
+    if(!commitAccountMemory(initialAccountMemory(remote,[])))throw Error('Не вдалося записати пам’ять.');
+    if(!remote){if(!store.set(accountMemoryKey(userId),{...accountSyncState,enabled:false}))throw Error('Не вдалося вимкнути синхронізацію.');activateAccountMemory(null);}
+    onRestored();updateAccountSyncStatus(remote?'Хмарну версію відновлено.':'Хмарної копії немає; синхронізацію вимкнено.');controls();return;
+   }
+   if(!window.confirm('Замість цього замінити хмарну копію локальними нотатками саме цього акаунта ('+local.length+')?'))return;
+   const saved=await saveCloudMemory(supabase,userId,local,remote?.revision??null,remote?.updated_at);
+   if(!valid()||!auto())return;
+   if(!commitAccountMemory({...accountSyncState,base:initialAccountMemory(saved).base}))throw Error('Не вдалося записати стан синхронізації.');
+   updateAccountSyncStatus('Конфлікт вирішено.');scheduleAccountSync();onRestored();
+  });
  };
  q('check').onclick=()=>run(async()=>{
   const result=await readCloudMemory(supabase,userId);
@@ -103,7 +190,7 @@ function installPersonalMemory() {
   if (!anchor) return;
   const panel = document.createElement('details');
   panel.className = 'studio-card personal-memory-panel';
-  panel.innerHTML = '<summary>✦ Особиста пам’ять (' + personalMemory.length + ' / '+MEMORY_LIMIT+')</summary><p>Нотатки зберігаються на цьому пристрої та надсилаються AI для відповідей у нових розмовах. Не додавай паролі чи інші секрети.</p><form id="memory-form"><label>Що NOVA має пам’ятати?<textarea id="memory-input" maxlength="240" required placeholder="Наприклад: люблю готичну музику"></textarea></label><button class="secondary" type="submit">Запам’ятати</button></form><p role="status" id="memory-status"></p><label class="identity-toggle"><input type="checkbox" id="memory-auto"> Автоматична пам’ять</label><p class="notice">Зберігати явно повідомлені ім’я, вподобання та проєкти з нових розмов без окремого підтвердження. Факти можна переглянути, змінити або видалити. Не зберігай секрети: фільтр не розпізнає всі приватні дані.</p><label class="identity-toggle"><input type="checkbox" id="memory-recall"> Використовувати попередні розмови</label><p class="notice">За згодою NOVA шукатиме відповідні фрагменти старих чатів і передаватиме їх AI. Вимкни, якщо не хочеш ділитися ними. Фільтр секретів не гарантує повної приватності.</p><button class="secondary" type="button" id="memory-recover-name">Відновити ім’я з попередніх чатів</button><div id="memory-suggestions"></div><label>Пошук спогадів<input id="memory-search" type="search" placeholder="Ім’я, музика, проєкт…"></label><label>Категорія<select id="memory-category"></select></label><div id="memory-items"></div><button class="secondary" type="button" id="memory-export">Завантажити резервну копію</button><label class="secondary">Відновити нотатки з копії<input type="file" id="memory-import" accept=".json,application/json" hidden></label><p class="notice">Копія містить особисті нотатки, не історію чатів чи налаштування профілю. Зберігай її приватно. Імпорт доповнює пам’ять, не замінюючи наявні нотатки.</p><details class="studio-card" id="nova-cloud-memory"><summary>☁ Хмарна пам’ять NOVA ID</summary><p>Хмарна копія містить лише особисті нотатки. Нічого не надсилається автоматично. Локальна пам’ять спільна для цього пристрою; не перенось чужі нотатки між акаунтами.</p><p id="cloud-memory-account"></p><p id="cloud-memory-status" role="status"></p><button type="button" class="secondary" id="cloud-memory-check">Перевірити хмарну копію</button><button type="button" class="secondary" id="cloud-memory-save">Зберегти в хмару</button><button type="button" class="secondary" id="cloud-memory-merge">Додати спогади з хмари</button><button type="button" class="secondary" id="cloud-memory-restore">Відновити точну копію</button><button type="button" class="secondary" id="cloud-memory-delete">Видалити хмарну копію</button><p>Копія не є наскрізно зашифрованою. Не зберігай паролі або чутливі дані. Для автоматичної синхронізації потрібен окремий наступний етап.</p></details><details id="nova-personal-profile" class="studio-card"></details><button class="secondary" type="button" id="memory-clear">Очистити пам’ять</button><p class="notice">Видалення нотатки не видаляє її з історії старих чатів.</p>';
+  panel.innerHTML = '<summary>✦ Особиста пам’ять (' + personalMemory.length + ' / '+MEMORY_LIMIT+')</summary><p>Нотатки зберігаються на цьому пристрої та надсилаються AI для відповідей у нових розмовах. Не додавай паролі чи інші секрети.</p><form id="memory-form"><label>Що NOVA має пам’ятати?<textarea id="memory-input" maxlength="240" required placeholder="Наприклад: люблю готичну музику"></textarea></label><button class="secondary" type="submit">Запам’ятати</button></form><p role="status" id="memory-status"></p><label class="identity-toggle"><input type="checkbox" id="memory-auto"> Автоматична пам’ять</label><p class="notice">Зберігати явно повідомлені ім’я, вподобання та проєкти з нових розмов без окремого підтвердження. Факти можна переглянути, змінити або видалити. Не зберігай секрети: фільтр не розпізнає всі приватні дані.</p><label class="identity-toggle"><input type="checkbox" id="memory-recall"> Використовувати попередні розмови</label><p class="notice">За згодою NOVA шукатиме відповідні фрагменти старих чатів і передаватиме їх AI. Вимкни, якщо не хочеш ділитися ними. Фільтр секретів не гарантує повної приватності.</p><button class="secondary" type="button" id="memory-recover-name">Відновити ім’я з попередніх чатів</button><div id="memory-suggestions"></div><label>Пошук спогадів<input id="memory-search" type="search" placeholder="Ім’я, музика, проєкт…"></label><label>Категорія<select id="memory-category"></select></label><div id="memory-items"></div><button class="secondary" type="button" id="memory-export">Завантажити резервну копію</button><label class="secondary">Відновити нотатки з копії<input type="file" id="memory-import" accept=".json,application/json" hidden></label><p class="notice">Копія містить особисті нотатки, не історію чатів чи налаштування профілю. Зберігай її приватно. Імпорт доповнює пам’ять, не замінюючи наявні нотатки.</p><details class="studio-card" id="nova-cloud-memory"><summary>☁ Хмарна пам’ять NOVA ID</summary><p>Хмарна копія містить лише нотатки. Автосинхронізація добровільна й використовує окрему локальну пам’ять акаунта. У ручному режимі пам’ять спільна для пристрою.</p><p id="cloud-memory-account"></p><p id="cloud-memory-status" role="status"></p><p id="cloud-memory-auto-status" role="status"></p><button type="button" class="secondary" id="cloud-memory-auto-toggle">Увімкнути автосинхронізацію</button><button type="button" class="secondary" id="cloud-memory-auto-now">Синхронізувати зараз</button><button type="button" class="secondary" id="cloud-memory-auto-resolve">Вирішити конфлікт копій</button><button type="button" class="secondary" id="cloud-memory-check">Перевірити хмарну копію</button><button type="button" class="secondary" id="cloud-memory-save">Зберегти в хмару</button><button type="button" class="secondary" id="cloud-memory-merge">Додати спогади з хмари</button><button type="button" class="secondary" id="cloud-memory-restore">Відновити точну копію</button><button type="button" class="secondary" id="cloud-memory-delete">Видалити хмарну копію</button><p>Копія не є наскрізно зашифрованою. Не зберігай паролі або чутливі дані. При конфлікті змін автоматичний запис зупиняється. Історія чатів, профіль та медіа не синхронізуються.</p></details><details id="nova-personal-profile" class="studio-card"></details><button class="secondary" type="button" id="memory-clear">Очистити пам’ять</button><p class="notice">Видалення нотатки не видаляє її з історії старих чатів.</p>';
   const slot=$('#nova-chat-memory-slot'); if(slot) slot.append(panel); else anchor.after(panel);
   installProfile(panel,store);
   bindCloudMemory(panel,()=>refresh());
@@ -113,6 +200,7 @@ function installPersonalMemory() {
   const search=panel.querySelector('#memory-search'),category=panel.querySelector('#memory-category');
   for(const [key,title] of Object.entries(MEMORY_CATEGORIES)){const option=document.createElement('option');option.value=key;option.textContent=title;category.append(option);}
   search.oninput=refresh;category.onchange=refresh;
+  panel.addEventListener('nova-memory-refresh',refresh);
   panel.querySelector('#memory-export').onclick=()=>{
     const blob=new Blob([exportMemory(personalMemory)],{type:'application/json'});
     const url=URL.createObjectURL(blob),link=document.createElement('a');
@@ -1137,9 +1225,11 @@ function bind(){
   $('#open-auth')?.addEventListener('click',()=>{$('#app').insertAdjacentHTML('beforeend',authModal());bindAuth();});
   $('#open-settings')?.addEventListener('click',()=>{$('#app').insertAdjacentHTML('beforeend',authModal());bindAuth();});
 }
-function bindAuth(){ $('#close-auth')?.addEventListener('click',()=>$('.modal-backdrop')?.remove()); document.querySelectorAll('[data-auth-mode]').forEach(button=>button.addEventListener('click',()=>{authMode=button.dataset.authMode;authNotice='';$('.modal-backdrop')?.remove();$('#app').insertAdjacentHTML('beforeend',authModal());bindAuth();})); $('#sign-out')?.addEventListener('click',async()=>{const {error}=await supabase?.auth.signOut();if(error){authNotice=error.message;render();return;}session=null;render();}); $('#auth-form')?.addEventListener('submit',async e=>{e.preventDefault();const email=$('#auth-email')?.value.trim(),password=$('#auth-password')?.value,confirm=$('#auth-password-confirm')?.value;const form=$('#auth-form');const button=form?.querySelector('button');if(authMode==='register'&&password!==confirm){authNotice='Паролі не збігаються.';render();return;}if(button)button.disabled=true;const result=authMode==='register'?await supabase.auth.signUp({email,password,options:{emailRedirectTo:window.location.origin}}):await supabase.auth.signInWithPassword({email,password});if(result.error){authNotice=result.error.message;render();return;}session=result.data.session;if(!session){authNotice=authMode==='register'?'Лист для підтвердження надіслано. Підтвердь email, потім увійди.':'Потрібне підтвердження email. Перевір пошту та увійди повторно.';authMode='login';$('.modal-backdrop')?.remove();$('#app').insertAdjacentHTML('beforeend',authModal());bindAuth();return;}authNotice='';await loadCloudLibrary();render();});}
-async function initializeCloud(){if(!supabase)return;const {data}=await supabase.auth.getSession();session=data.session;if(session)await loadCloudLibrary();supabase.auth.onAuthStateChange(async(_event,next)=>{session=next;if(session)await loadCloudLibrary();render();});}
+function bindAuth(){ $('#close-auth')?.addEventListener('click',()=>$('.modal-backdrop')?.remove()); document.querySelectorAll('[data-auth-mode]').forEach(button=>button.addEventListener('click',()=>{authMode=button.dataset.authMode;authNotice='';$('.modal-backdrop')?.remove();$('#app').insertAdjacentHTML('beforeend',authModal());bindAuth();})); $('#sign-out')?.addEventListener('click',async()=>{const {error}=await supabase?.auth.signOut();if(error){authNotice=error.message;render();return;}session=null;activateAccountMemory(null);render();}); $('#auth-form')?.addEventListener('submit',async e=>{e.preventDefault();const email=$('#auth-email')?.value.trim(),password=$('#auth-password')?.value,confirm=$('#auth-password-confirm')?.value;const form=$('#auth-form');const button=form?.querySelector('button');if(authMode==='register'&&password!==confirm){authNotice='Паролі не збігаються.';render();return;}if(button)button.disabled=true;const result=authMode==='register'?await supabase.auth.signUp({email,password,options:{emailRedirectTo:window.location.origin}}):await supabase.auth.signInWithPassword({email,password});if(result.error){authNotice=result.error.message;render();return;}session=result.data.session;activateAccountMemory(session?.user?.id);if(!session){authNotice=authMode==='register'?'Лист для підтвердження надіслано. Підтвердь email, потім увійди.':'Потрібне підтвердження email. Перевір пошту та увійди повторно.';authMode='login';$('.modal-backdrop')?.remove();$('#app').insertAdjacentHTML('beforeend',authModal());bindAuth();return;}authNotice='';await loadCloudLibrary();render();});}
+async function initializeCloud(){if(!supabase)return;const {data}=await supabase.auth.getSession();session=data.session;activateAccountMemory(session?.user?.id);if(session)await loadCloudLibrary();supabase.auth.onAuthStateChange((_event,next)=>{session=next;activateAccountMemory(session?.user?.id);setTimeout(async()=>{if(session)await loadCloudLibrary();render();},0);});}
 await initializeCloud();
+setInterval(()=>{if(accountMemoryId&&accountSyncState?.enabled&&navigator.onLine)void syncAccountMemory();},60000);
+window.addEventListener('online',scheduleAccountSync);
 loadDesktopApplications();
 render();
 hydrateMusicTracks();
