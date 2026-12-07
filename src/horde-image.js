@@ -10,7 +10,7 @@ export function hordePayload(prompt,{aspectRatio,artStyle}={}){
  const ratio=['1:1','9:16','16:9'].includes(aspectRatio)?aspectRatio:imageRatio(text);
  const [width,height]=({'1:1':[512,512],'9:16':[384,640],'16:9':[640,384]})[ratio];
  const style=studioStyle(artStyle);
- return {ratio,body:{prompt:[text,style].filter(Boolean).join(', '),params:{width,height,steps:20,n:1},nsfw:false,censor_nsfw:true, trusted_workers:true,shared:false,r2:false,allow_downgrade:true}};
+ return {ratio,body:{prompt:[text,style].filter(Boolean).join(', '),params:{width,height,steps:20,n:1},nsfw:false,censor_nsfw:true, trusted_workers:true,shared:false,r2:true,allow_downgrade:true}};
 }
 export function hordeImageSource(value){
  if(typeof value!=='string'||value.length>24*1024*1024)throw Error('AI Horde не повернув коректне зображення.');
@@ -21,12 +21,34 @@ export function hordeImageSource(value){
  if(!mime)throw Error('AI Horde повернув пошкоджені дані.');
  return 'data:image/'+mime+';base64,'+encoded;
 }
+async function timedFetch(fetcher,url,options,signal,ms=20000){
+ const controller=new AbortController();
+ const cancel=()=>controller.abort();
+ if(signal?.aborted)cancel();else signal?.addEventListener('abort',cancel,{once:true});
+ const timer=setTimeout(cancel,ms);
+ try{return await fetcher(url,{...options,signal:controller.signal});}
+ finally{clearTimeout(timer);signal?.removeEventListener('abort',cancel);}
+}
+export async function resolveHordeImage(value,{fetcher=fetch,signal}={}){
+ if(typeof value==='string'&&/^https:\/\//i.test(value)){
+  const url=new URL(value);
+  if(url.username||url.password||url.port||!url.hostname.endsWith('.r2.cloudflarestorage.com'))throw Error('AI Horde повернув непідтримуване посилання.');
+  const response=await timedFetch(fetcher,url.href,{credentials:'omit',redirect:'error',referrerPolicy:'no-referrer'},signal);
+  if(!response.ok)throw Error('Не вдалося завантажити результат AI Horde.');
+  const blob=await response.blob();
+  if(!blob.size||blob.size>18*1024*1024)throw Error('Некоректний розмір зображення AI Horde.');
+  const bytes=new Uint8Array(await blob.arrayBuffer());let binary='';
+  for(let i=0;i<bytes.length;i+=8192)binary+=String.fromCharCode(...bytes.subarray(i,i+8192));
+  return hordeImageSource(btoa(binary));
+ }
+ return hordeImageSource(value);
+}
 export async function generateHorde(prompt,{aspectRatio,artStyle,signal,onProgress=()=>{},fetcher=fetch,sleep=delay}={}){
  const {body,ratio}=hordePayload(prompt,{aspectRatio,artStyle});
  let id='',completed=false;
  async function request(path,options={}){
   if(signal?.aborted)throw abortError();
-  const res=await fetcher(BASE+path,{headers:HEADERS,credentials:'omit',...options,signal:AbortSignal.any([...(signal?[signal]:[]),AbortSignal.timeout(20000)])});
+  const res=await timedFetch(fetcher,BASE+path,{headers:HEADERS,credentials:'omit',...options},signal);
   if(!res.ok)throw Error(res.status===429?'AI Horde обмежив частоту запитів. Спробуй пізніше.':res.status===503?'AI Horde тимчасово недоступний.':'AI Horde відхилив запит (HTTP '+res.status+').');
   return res.json();
  }
@@ -34,7 +56,8 @@ export async function generateHorde(prompt,{aspectRatio,artStyle,signal,onProgre
   const start=await request('/generate/async',{method:'POST',body:JSON.stringify(body)});
   if(typeof start.id!=='string'||!UUID.test(start.id))throw Error('AI Horde не повернув номер завдання.');
   id=start.id;onProgress('Запит прийнято. Очікую в черзі…');
-  for(let attempt=0;attempt<100;attempt++){
+  const deadline=Date.now()+8*60*1000;
+  for(let attempt=0;attempt<100&&Date.now()<deadline;attempt++){
    await sleep(5000,signal);
    const state=await request('/generate/check/'+id);
    if(state.faulted||state.is_possible===false)throw Error('Наразі немає доступного виконавця AI Horde для цього запиту.');
@@ -42,13 +65,13 @@ export async function generateHorde(prompt,{aspectRatio,artStyle,signal,onProgre
     const full=await request('/generate/status/'+id);completed=true;
     const image=full.generations?.find(g=>g&&!g.censored&&(!g.state||g.state==='ok')&&typeof g.img==='string');
     if(!image)throw Error('AI Horde не повернув придатне зображення.');
-    return {source:hordeImageSource(image.img),model:String(image.model||'AI Horde').slice(0,100),ratio};
+    return {source:await resolveHordeImage(image.img,{fetcher,signal}),model:String(image.model||'AI Horde').slice(0,100),ratio};
    }
    const position=Number.isFinite(state.queue_position)?Math.max(0,state.queue_position):null;
    onProgress(state.processing>0?'AI Horde генерує зображення…':'AI Horde: у черзі'+(position!==null?' · позиція '+position:'')+'…');
   }
   throw Error('Час очікування AI Horde вичерпано. Спробуй пізніше.');
  }finally{
-  if(id&&!completed){try{await fetcher(BASE+'/generate/status/'+id,{method:'DELETE',headers:HEADERS,credentials:'omit',signal:AbortSignal.timeout(8000)});}catch{}}
+  if(id&&!completed){try{await timedFetch(fetcher,BASE+'/generate/status/'+id,{method:'DELETE',headers:HEADERS,credentials:'omit'},undefined,8000);}catch{}}
  }
 }

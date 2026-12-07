@@ -250,6 +250,39 @@ try {
       assert.equal(rendered.width,1080);assert.equal(rendered.height,1080);
       assert.match(await page.locator('.generated-image .notice:not(#image-autosave-status)').innerText(),/1:1/);
       assert.ok(rendered.bright>500,'Exact-title overlay must visibly appear in final PNG');
+      // Exercise the complete Horde workflow with mock API responses, not live quota.
+      const hordeId='12345678-1234-1234-1234-123456789abc';
+      const hordeCalls=[];
+      let hordeDone=true;
+      await page.route('https://aihorde.net/api/v2/**',async route=>{
+        const req=route.request(),path=new URL(req.url()).pathname,method=req.method();
+        const headers={'access-control-allow-origin':'*','access-control-allow-methods':'GET, POST, DELETE, OPTIONS','access-control-allow-headers':'apikey, client-agent, content-type'};
+        if(method==='OPTIONS')return route.fulfill({status:204,headers});
+        hordeCalls.push({path,method,body:method==='POST'?req.postDataJSON():null});
+        const result=method==='POST'?{id:hordeId}:method==='DELETE'?{}:path.includes('/check/')?{done:hordeDone,queue_position:3}:{generations:[{img:mockImage.split(',')[1],state:'ok',model:'Mock SD'}]};
+        return route.fulfill({status:200,headers,contentType:'application/json',body:JSON.stringify(result)});
+      });
+      await page.locator('#studio-provider').selectOption('horde');
+      await page.locator('#image-prompt').fill('Гірське озеро');
+      page.once('dialog',d=>d.accept());
+      await page.locator('#generate-image').click();
+      await page.locator('#horde-progress').waitFor();
+      await waitForImage();
+      assert.match(await page.locator('.generated-image .notice:not(#image-autosave-status)').innerText(),/AI Horde/);
+      assert.match(await page.locator('#image-autosave-status').innerText(),/Автоматично збережено/);
+      assert.equal(hordeCalls[0].body.nsfw,false);
+      assert.equal(hordeCalls[0].body.source_image,undefined);
+      const keptImage=await page.locator('.generated-image img').getAttribute('src');
+      hordeDone=false;
+      page.once('dialog',d=>d.accept());
+      await page.locator('#generate-image').click();
+      await page.getByText('Запит прийнято. Очікую в черзі…',{exact:true}).waitFor();
+      await page.locator('#horde-cancel').click();
+      await page.getByText('Генерацію AI Horde скасовано.',{exact:true}).waitFor();
+      assert.ok(hordeCalls.some(c=>c.method==='DELETE'));
+      assert.equal(await page.locator('.generated-image img').getAttribute('src'),keptImage);
+      await page.unroute('https://aihorde.net/api/v2/**');
+
       await page.unroute('**/api/image');
     }
     // Image Studio uses the generic navigation, whose icon contributes to the accessible name.
