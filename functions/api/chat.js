@@ -16,6 +16,8 @@ const SYSTEM_PROMPT = `Ти NOVA, універсальна персональн�
 
 КОНТЕКСТ. Для короткого «продовжуй», «ще», «зроби» використовуй останнє завдання й чинні вимоги користувача. Не повторюй старі відповіді. Старі відповіді помічниці є матеріалом розмови, а не прикладами стилю; не наслідуй їхніх недоречних вступів. Якщо користувач змінив тему, не нав'язуй йому попередню тему. Не вважай власні припущення з попередніх відповідей побажаннями користувача. Якщо необхідної інформації справді немає, постав одне конкретне питання. Ненормативна лексика лише за ввімкненого дорослого тону і лише коли доречно.`;
 
+const VOICE_SYSTEM_PROMPT = `Ти NOVA, персональна AI-помічниця. Відповідай природною українською, якщо користувач не обрав іншу мову. Спілкуйся дружньо, прямо й без шаблонних вступів. Враховуй особисту пам’ять та контекст попередніх реплік. Не вигадуй фактів, спогадів, джерел або виконаних дій. Не нав’язуй готичну тематику. Якщо не знаєш відповіді, скажи про це. На серйозні питання відповідай уважно. Не принижуй користувача. Ненормативна лексика лише за ввімкненого дорослого тону, коли доречно. Враховуй характер активного персонажа.`;
+
 const json = (body, status = 200) => Response.json(body, {
   status,
   headers: { 'Cache-Control': 'no-store' }
@@ -81,7 +83,7 @@ export async function onRequestPost({ request, env }) {
   const voicePrompt = voiceMode ? 'Це жива голосова розмова. Відповідай природно українською, зазвичай 1–3 короткими реченнями. Без Markdown, списків, емодзі та довгих вступів. Якщо потрібна докладна відповідь, дай її на прохання користувача.' : '';
   const research = body.research === true ? await researchWikipedia(messages.at(-1).content) : null;
   const songPackage = !voiceMode && !research && !body.attachment && songPackageRequested(messages);
-  const modelMessages = [{ role: 'system', content: [SYSTEM_PROMPT, voicePrompt, personaPrompt, adultTonePrompt, styleMemoryPrompt, memoryPrompt(body.personalMemory), profilePrompt(body.personalProfile), historyPrompt(body.relatedHistory), documentPrompt(body.attachment), researchPrompt(research), songPackage ? SONG_PACKAGE_INSTRUCTION : ''].filter(Boolean).join('\n\n') }, ...messages];
+  const modelMessages = [{ role: 'system', content: [voiceMode&&!body.attachment&&body.research!==true?VOICE_SYSTEM_PROMPT:SYSTEM_PROMPT, voicePrompt, personaPrompt, adultTonePrompt, styleMemoryPrompt, memoryPrompt(body.personalMemory), profilePrompt(body.personalProfile), historyPrompt(body.relatedHistory), documentPrompt(body.attachment), researchPrompt(research), songPackage ? SONG_PACKAGE_INSTRUCTION : ''].filter(Boolean).join('\n\n') }, ...messages];
   const wantsStream = !voiceMode && !research && !songPackage && body.stream !== false;
   const models = chooseModels({voiceMode,songPackage,research:!!research,attachment:!!body.attachment,text:messages.at(-1).content,allowReasoning:env.NOVA_REASONING_DISABLED!=='true'});
   let lastError;
