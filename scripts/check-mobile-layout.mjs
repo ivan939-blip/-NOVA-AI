@@ -405,8 +405,10 @@ try {
     await openTools();
     await page.locator('.nova-chat-voice-settings > summary').click();
     await page.locator('#nova-vex-local-voice').check();
-    await closeTools();
-    await page.locator('[data-speak-index]').last().click();
+    assert.equal(await page.locator('.messages').getByRole('button',{name:'🔊 Озвучити',exact:true}).count(),0);
+    assert.ok(await page.locator('#nova-speech-reply option').count());
+    await page.locator('#nova-speak-reply').click();
+    assert.equal(await page.locator('#nova-chat-toolbox').evaluate(dialog=>dialog.open),false);
     await page.locator('#nova-vex-stop').waitFor({state:'visible'});
     assert.equal(await page.locator('#nova-voice-feedback').textContent(),'Готую звук…');
     const stageDuring=await page.locator('.nova-message-stage').boundingBox();

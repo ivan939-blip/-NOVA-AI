@@ -267,7 +267,7 @@
 .nova-refined-chat .message.user .message-body{border-radius:17px 4px 17px 17px;background:linear-gradient(145deg,#54336d,#3c2453);border-color:#b482df75}
 .nova-refined-chat .nova-message-author{font:700 11px/1.2 system-ui,sans-serif;letter-spacing:.04em;color:#d5b7f2}
 .nova-refined-chat .message-body p{font:400 15px/1.6 system-ui,sans-serif;color:#f8f0ff;margin:5px 0 0;white-space:pre-wrap;overflow-wrap:anywhere}
-.nova-refined-chat .copy-answer,.nova-refined-chat .speak-answer{background:transparent;border:0;color:#d7b6ee;font-size:11px;padding:7px 6px 2px 0;margin:3px 7px 0 0;min-height:28px}
+.nova-refined-chat .copy-answer{background:transparent;border:0;color:#d7b6ee;font-size:11px;padding:7px 6px 2px 0;margin:3px 7px 0 0;min-height:28px}
 .nova-refined-chat .prompt-grid{grid-template-columns:repeat(2,minmax(0,1fr));margin:2px 0 0}
 .nova-refined-chat .prompt-grid button{min-height:48px;padding:9px;border-color:#a67ac56b;background:#241831}
 .nova-chat-dock{flex:none;display:flex;flex-direction:column;gap:5px;padding:7px 0 0;border-top:1px solid #a67ac538;background:#100b17}
