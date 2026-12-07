@@ -135,6 +135,7 @@ function bindCloudMemory(panel,onRestored){
  q('auto-now').onclick=()=>{if(valid()&&auto())void syncAccountMemory();};
  q('auto-resolve').onclick=()=>{
   if(!valid()||!auto()||busy||accountSyncBusy)return;
+  const epoch=accountSyncEpoch;accountSyncBusy=true;
   void run(async()=>{
    const remote=await readCloudMemory(supabase,userId);if(!valid()||!auto())return;
    const local=accountSyncState.notes.slice();
@@ -148,7 +149,7 @@ function bindCloudMemory(panel,onRestored){
    if(!valid()||!auto())return;
    if(!commitAccountMemory({...accountSyncState,base:initialAccountMemory(saved).base}))throw Error('Не вдалося записати стан синхронізації.');
    updateAccountSyncStatus('Конфлікт вирішено.');scheduleAccountSync();onRestored();
-  });
+  }).finally(()=>{if(epoch===accountSyncEpoch)accountSyncBusy=false;});
  };
  q('check').onclick=()=>run(async()=>{
   const result=await readCloudMemory(supabase,userId);
@@ -158,7 +159,7 @@ function bindCloudMemory(panel,onRestored){
   if(!valid()||!loaded||busy)return;
   if(!window.confirm('Зберегти '+personalMemory.length+' локальних нотаток в акаунт '+(session.user.email||'NOVA ID')+'? Це замінить попередню хмарну копію, якщо вона є.'))return;
   void run(async()=>{
-   const result=await saveCloudMemory(supabase,userId,personalMemory,snapshot?.revision??null);
+   const result=await saveCloudMemory(supabase,userId,personalMemory,snapshot?.revision??null,snapshot?.updated_at);
    if(!valid())return;snapshot=result;loaded=true;show();
   });
  };
@@ -1230,6 +1231,14 @@ async function initializeCloud(){if(!supabase)return;const {data}=await supabase
 await initializeCloud();
 setInterval(()=>{if(accountMemoryId&&accountSyncState?.enabled&&navigator.onLine)void syncAccountMemory();},60000);
 window.addEventListener('online',scheduleAccountSync);
+window.addEventListener('storage',e=>{
+ if(!accountMemoryId||e.key!==accountMemoryKey(accountMemoryId))return;
+ const saved=store.get(accountMemoryKey(accountMemoryId),null);
+ if(!saved?.enabled){activateAccountMemory(null);render();return;}
+ if(!Array.isArray(saved.notes))return;
+ accountSyncEpoch++;accountSyncBusy=false;accountSyncState=saved;personalMemory=normalizeMemory(saved.notes);
+ $('.personal-memory-panel')?.dispatchEvent(new Event('nova-memory-refresh'));scheduleAccountSync();
+});
 loadDesktopApplications();
 render();
 hydrateMusicTracks();
