@@ -1,0 +1,87 @@
+name: Clean old NOVA builds
+
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Preview only (uncheck to permanently delete old runs)'
+        required: true
+        type: boolean
+        default: true
+
+permissions:
+  actions: write
+
+concurrency:
+  group: nova-build-history-cleanup
+  cancel-in-progress: false
+
+jobs:
+  cleanup:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+      DRY_RUN: ${{ inputs.dry_run }}
+    steps:
+      - name: Keep 10 newest runs and 3 successful builds per workflow
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import subprocess
+
+          repo = os.environ["GITHUB_REPOSITORY"]
+          preview = os.environ["DRY_RUN"].lower() != "false"
+          workflows = ["android-apk.yml", "deploy-pages.yml"]
+          keep_recent = 10
+          keep_successful = 3
+
+          def api(path, method="GET"):
+              return subprocess.check_output(
+                  ["gh", "api", "--method", method, path],
+                  text=True
+              )
+
+          plans = {}
+          # Finish discovery for both workflows before any deletion.
+          for workflow in workflows:
+              base = f"repos/{repo}/actions/workflows/{workflow}/runs"
+              runs = {}
+              for page in range(1, 21):
+                  data = json.loads(api(f"{base}?branch=main&per_page=100&page={page}"))
+                  batch = data["workflow_runs"]
+                  runs.update({r["id"]: r for r in batch})
+                  if len(batch) < 100:
+                      break
+              else:
+                  raise RuntimeError("Too many pages; no runs deleted.")
+              ordered = sorted(runs.values(), key=lambda r: (r["created_at"], r["id"]), reverse=True)
+              protected = {r["id"] for r in ordered[:keep_recent]}
+              protected.update(r["id"] for r in [x for x in ordered if x["conclusion"] == "success"][:keep_successful])
+              candidates = [
+                  r for r in ordered
+                  if r["id"] not in protected and r["status"] == "completed" and r["head_branch"] == "main"
+              ]
+              plans[workflow] = candidates
+              print(f"{workflow}: {len(ordered)} runs, {len(protected)} protected, {len(candidates)} candidates")
+              for r in candidates:
+                  print(f"  #{r['run_number']} id={r['id']} {r['conclusion']} {r['created_at']}")
+
+          if preview:
+              print("PREVIEW ONLY: no workflow runs deleted.")
+          else:
+              deleted = 0
+              for workflow, runs in plans.items():
+                  for r in runs:
+                      endpoint = f"repos/{repo}/actions/runs/{r['id']}"
+                      current = json.loads(api(endpoint))
+                      if current["status"] != "completed" or current["head_branch"] != "main" or current["workflow_id"] != r["workflow_id"] or current["run_attempt"] != r["run_attempt"]:
+                          print(f"Skipped changed run {r['id']}")
+                          continue
+                      api(endpoint, "DELETE")
+                      deleted += 1
+              print(f"Deleted {deleted} old runs. Recent and active runs preserved.")
+          PY
