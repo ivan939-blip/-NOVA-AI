@@ -343,7 +343,8 @@ let imageBuilder = {subject:'',scene:'',clothing:'',pose:'',mood:''};
 let adultModel = store.get('nova-adult-image-model', 'unspecified');
 let adultStyle = store.get('nova-adult-image-style', 'photorealistic');
 let novaAura = store.get('nova-director-aura', 'violet');
-let novaFocus = store.get('nova-director-focus', 'portrait');
+// Previous builds silently selected portrait. Start the new composition setting in Auto.
+let novaFocus = store.get('nova-director-focus-v2', 'auto');
 let customCharacters = store.get('nova-characters', []);
 let characterNotice = '';
 let activeCharacter = Object.hasOwn(conversations.find(c=>c.id===activeConversationId)||{},'persona') ? conversations.find(c=>c.id===activeConversationId).persona : store.get('nova-active-character', null);
@@ -628,7 +629,7 @@ function bindNovaHome(){
 }
 // FLUX Schnell returns a fixed-size image. Export a real 9:16 PNG by
 // center-cropping to the requested aspect ratio, then resizing to 1080x1920.
-async function formatImagePortrait916(source){
+async function formatImagePortrait916(source, title='', poster=false){
   const image=new Image();
   image.src=source;
   await image.decode();
@@ -643,7 +644,36 @@ async function formatImagePortrait916(source){
   else{sh=sw/targetRatio;sy=(image.naturalHeight-sh)/2;}
   context.imageSmoothingEnabled=true;
   context.imageSmoothingQuality='high';
-  context.drawImage(image,sx,sy,sw,sh,0,0,1080,1920);
+  if(poster || title){
+    // Keep the complete artwork, not a crop of its important subjects.
+    context.fillStyle='#100a1d';context.fillRect(0,0,1080,1920);
+    context.save();context.filter='blur(48px)';context.drawImage(image,sx,sy,sw,sh,0,0,1080,1920);context.restore();
+    const artHeight=title?1510:1920;
+    const scale=Math.min(1080/image.naturalWidth,artHeight/image.naturalHeight);
+    const w=image.naturalWidth*scale,h=image.naturalHeight*scale;
+    context.drawImage(image,(1080-w)/2,(artHeight-h)/2,w,h);
+    if(title){
+      const gradient=context.createLinearGradient(0,1450,0,1920);
+      gradient.addColorStop(0,'rgba(10,5,20,0)');gradient.addColorStop(.2,'#10091e');gradient.addColorStop(1,'#090510');
+      context.fillStyle=gradient;context.fillRect(0,1450,1080,470);
+      context.fillStyle='#b85aff';context.fillRect(420,1564,240,4);
+      context.textAlign='center';context.textBaseline='middle';context.font='bold 76px system-ui, sans-serif';
+      const cleanTitle=String(title).slice(0,120);
+      const words=cleanTitle.split(/\s+/);const lines=[];let line='';
+      for(const word of words){
+        const proposed=line?line+' '+word:word;
+        if(line&&context.measureText(proposed).width>920){lines.push(line);line=word;}else line=proposed;
+      }
+      if(line)lines.push(line);
+      // All characters are drawn, in the original case. No truncation or AI spelling.
+      const size=Math.min(76,Math.floor(260/Math.max(1,lines.length)*.85));
+      context.font='bold '+size+'px system-ui, sans-serif';
+      context.fillStyle='#fff0ff';context.shadowColor='#a54dff';context.shadowBlur=18;
+      const spacing=size*1.18;
+      lines.forEach((text,index)=>context.fillText(text,540,1738+(index-(lines.length-1)/2)*spacing,940));
+      context.shadowBlur=0;
+    }
+  }else context.drawImage(image,sx,sy,sw,sh,0,0,1080,1920);
   return canvas.toDataURL('image/png');
 }
 async function downloadAnswerFile(message,kind){
@@ -715,7 +745,7 @@ async function generateImage(){
     const data=await res.json().catch(()=>({}));
     if(!res.ok)throw new Error(data.error||data.code||'Сервер не повернув зображення.');
     if(typeof data.image!=='string'||!data.image.startsWith('data:image/'))throw new Error('Сервер повернув некоректне зображення.');
-    imageResult=await formatImagePortrait916(data.image);if(Number.isInteger(data.seed)){imageSeed=data.seed;store.set('nova-image-seed',imageSeed);}if(data.seedApplied===false)imageError='Workers AI створив зображення без seed: повтор того самого варіанта зараз недоступний для цього акаунта.';
+    imageResult=await formatImagePortrait916(data.image, typeof data.title==='string'?data.title:'', data.poster===true);if(Number.isInteger(data.seed)){imageSeed=data.seed;store.set('nova-image-seed',imageSeed);}if(data.seedApplied===false&&imageAdvancedOpen)imageError='Ця модель не підтримує точне повторення за seed.';
   }catch(e){
     imageError=e.name==='AbortError'?'Генерація перевищила 2 хвилини. Спробуй коротший опис або повтори пізніше.':e.message||'Не вдалося згенерувати зображення.';
   }finally{clearTimeout(timeout);imageBusy=false;render();}
@@ -1010,10 +1040,10 @@ function installNovaDirector(){
   const director=document.createElement('section');
   director.id='nova-director';
   director.className='nova-director';
-  director.innerHTML=`<b>✦ NOVA Director</b><small>Твоя ідея + постійний авторський почерк NOVA.</small><label>Аура світу</label><div class="chips"><button type="button" data-nova-aura="violet" class="${novaAura==='violet'?'selected':''}">Violet</button><button type="button" data-nova-aura="moonlit" class="${novaAura==='moonlit'?'selected':''}">Moonlit</button><button type="button" data-nova-aura="cyber" class="${novaAura==='cyber'?'selected':''}">Cyber</button><button type="button" data-nova-aura="ember" class="${novaAura==='ember'?'selected':''}">Ember</button></div><label>Фокус кадру</label><div class="chips"><button type="button" data-nova-focus="portrait" class="${novaFocus==='portrait'?'selected':''}">Портрет</button><button type="button" data-nova-focus="fullbody" class="${novaFocus==='fullbody'?'selected':''}">Повний зріст</button><button type="button" data-nova-focus="world" class="${novaFocus==='world'?'selected':''}">Світ персонажа</button></div>`;
+  director.innerHTML=`<b>✦ NOVA Director</b><small>Твоя ідея + постійний авторський почерк NOVA.</small><label>Аура світу</label><div class="chips"><button type="button" data-nova-aura="violet" class="${novaAura==='violet'?'selected':''}">Violet</button><button type="button" data-nova-aura="moonlit" class="${novaAura==='moonlit'?'selected':''}">Moonlit</button><button type="button" data-nova-aura="cyber" class="${novaAura==='cyber'?'selected':''}">Cyber</button><button type="button" data-nova-aura="ember" class="${novaAura==='ember'?'selected':''}">Ember</button></div><label>Фокус кадру</label><div class="chips"><button type="button" data-nova-focus="auto" class="${novaFocus==='auto'?'selected':''}">Авто</button><button type="button" data-nova-focus="portrait" class="${novaFocus==='portrait'?'selected':''}">Портрет</button><button type="button" data-nova-focus="fullbody" class="${novaFocus==='fullbody'?'selected':''}">Повний зріст</button><button type="button" data-nova-focus="world" class="${novaFocus==='world'?'selected':''}">Світ персонажа</button></div>`;
   $('#image-director-slot')?.append(director);
   director.querySelectorAll('[data-nova-aura]').forEach(button=>button.onclick=()=>{novaAura=button.dataset.novaAura;store.set('nova-director-aura',novaAura);render();});
-  director.querySelectorAll('[data-nova-focus]').forEach(button=>button.onclick=()=>{novaFocus=button.dataset.novaFocus;store.set('nova-director-focus',novaFocus);render();});
+  director.querySelectorAll('[data-nova-focus]').forEach(button=>button.onclick=()=>{novaFocus=button.dataset.novaFocus;store.set('nova-director-focus-v2',novaFocus);render();});
 }
 
 async function loadDesktopApplications(){

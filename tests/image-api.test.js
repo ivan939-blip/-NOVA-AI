@@ -200,3 +200,52 @@ test('handles OPTIONS and rejects other methods', async () => {
   const get = await onRequest({ request: new Request('https://nova.test/api/image') });
   assert.equal(get.status, 405);
 });
+
+
+test('Ukrainian cyberpunk lettering request gets poster composition and exact title', async () => {
+  const prompt='Зроби картинку в стилі кібер панк та напиши Dark Angel Dark';
+  const res=await post(JSON.stringify({prompt}),{AI:{run:async (_model,options)=>{
+    assert.match(options.prompt,/Cyberpunk visual language/);
+    assert.match(options.prompt,/Designed poster or cover artwork/);
+    assert.match(options.prompt,/typeset separately/);
+    assert.doesNotMatch(options.prompt,/intimate portrait composition/);
+    assert.doesNotMatch(options.prompt,/Dark Angel Dark/);
+    return {image:'YWJj'};
+  }}});
+  assert.equal(res.status,200);
+  const body=await res.json();
+  assert.equal(body.title,'Dark Angel Dark');
+  assert.equal(body.poster,true);
+  assert.equal(body.focusApplied,'auto');
+});
+
+test('quoted title preserves Unicode and case without removing following scene', async () => {
+  const res=await post(JSON.stringify({prompt:'Кіберпанк, додай напис «Темний Ангел», місто під дощем'}),{AI:{run:async (_model,options)=>{
+    assert.match(options.prompt,/місто під дощем/);
+    assert.doesNotMatch(options.prompt,/Темний Ангел/);
+    return {image:'YWJj'};
+  }}});
+  assert.equal((await res.json()).title,'Темний Ангел');
+});
+
+test('ordinary landscape does not force portrait or add text', async () => {
+  const res=await post(JSON.stringify({prompt:'Карпатські гори на світанку'}),{AI:{run:async (_model,options)=>{
+    assert.doesNotMatch(options.prompt,/intimate portrait composition|typeset separately/);
+    assert.match(options.prompt,/Карпатські гори/);
+    return {image:'YWJj'};
+  }}});
+  const body=await res.json();
+  assert.equal(body.title,'');assert.equal(body.poster,false);assert.equal(body.focusApplied,'auto');
+});
+
+test('explicit portrait and full-body composition remain available', async () => {
+  for(const [prompt,novaFocus,expected,pattern] of [
+    ['a portrait of a musician','portrait','portrait',/intimate portrait composition/],
+    ['людина у повний зріст','portrait','fullbody',/MANDATORY FULL BODY/]
+  ]){
+    const res=await post(JSON.stringify({prompt,novaFocus}),{AI:{run:async (_model,options)=>{
+      assert.match(options.prompt,pattern);return {image:'YWJj'};
+    }}});
+    assert.equal((await res.json()).focusApplied,expected);
+  }
+});

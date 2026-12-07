@@ -56,6 +56,7 @@ try {
     await page.locator('#image-advanced > summary').click();
     await page.locator('[data-image-builder="subject"]').fill('Гірський пейзаж');
     assert.ok(await page.locator('#nova-director').isVisible());
+    assert.ok(await page.locator('[data-nova-focus="auto"]').evaluate(el=>el.classList.contains('selected')),'Automatic composition is the default');
     await page.locator('#image-prompt').fill('Світанок');
     await page.locator('[data-nova-focus="world"]').click();
     assert.equal(await page.locator('#image-advanced').evaluate(el=>el.open),true,'Advanced settings survive re-render');
@@ -74,6 +75,20 @@ try {
       await page.locator('.generated-image img').waitFor();
       assert.equal(imageRequests[1].prompt,imageRequests[0].prompt,'Repeat must not duplicate builder text');
       assert.ok(await page.locator('.download-image').isVisible());
+      await page.unroute('**/api/image');
+      await page.route('**/api/image',route=>route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({image:mockImage,title:'Dark Angel Dark',poster:true,seedApplied:false})}));
+      await page.locator('#image-prompt').fill('Кіберпанк та напиши Dark Angel Dark');
+      await page.locator('#generate-image').click();
+      await page.locator('.generated-image img').waitFor();
+      const rendered=await page.locator('.generated-image img').evaluate(async el=>{
+        await el.decode();const canvas=document.createElement('canvas');canvas.width=el.naturalWidth;canvas.height=el.naturalHeight;
+        const ctx=canvas.getContext('2d');ctx.drawImage(el,0,0);
+        const pixels=ctx.getImageData(60,1610,960,260).data;
+        let bright=0;for(let i=0;i<pixels.length;i+=4)if(pixels[i]>210&&pixels[i+1]>180&&pixels[i+2]>210)bright++;
+        return {width:canvas.width,height:canvas.height,bright};
+      });
+      assert.equal(rendered.width,1080);assert.equal(rendered.height,1920);
+      assert.ok(rendered.bright>500,'Exact-title overlay must visibly appear in final PNG');
       await page.unroute('**/api/image');
     }
     await page.locator('#clear-image-builder').click();

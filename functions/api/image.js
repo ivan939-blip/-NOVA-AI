@@ -21,6 +21,38 @@ const NOVA_FOCUS = {
   world: 'an expansive environmental composition where the world is as important as the subject'
 };
 
+
+/** Recognize explicit image lettering, not incidental words in a scene. */
+export function prepareImageBrief(prompt, { allowTitle = true } = {}) {
+  let scene = prompt;
+  let title = '';
+  if (allowTitle) {
+    const quoted = /(?:^|[\s,;])(?:(?:та|і|й|and)\s+)?(?:напиши|додай\s+(?:напис|текст)|зроби\s+напис|з\s+написом|із\s+написом|with\s+(?:the\s+)?(?:text|title)|(?:add|write)\s+(?:the\s+)?(?:text|title))\s*:?\s*["«“]([^"»”\r\n]{1,120})["»”]/iu.exec(prompt);
+    const tail = /(?:^|[\s,;])(?:(?:та|і|й|and)\s+)?(?:напиши|додай\s+(?:напис|текст)|зроби\s+напис|з\s+написом|із\s+написом|with\s+(?:the\s+)?(?:text|title)|(?:add|write)\s+(?:the\s+)?(?:text|title))\s*:?\s*([\p{L}\p{N}][\p{L}\p{N} &.'’!?+\-]{0,119})\s*$/iu.exec(prompt);
+    const match = quoted || tail;
+    if (match) {
+      title = match[1].trim();
+      scene = (prompt.slice(0, match.index) + ' ' + prompt.slice(match.index + match[0].length)).trim();
+    }
+  }
+  const style = [];
+  if (/кібер[\s-]*панк|кибер[\s-]*панк|cyber[\s-]*punk/iu.test(scene))
+    style.push('Cyberpunk visual language: futuristic technology, electric neon highlights, rich cyan and magenta contrast, atmospheric depth and detailed environment. Apply to the requested subject without replacing it.');
+  if (/готичн|готик|gothic/iu.test(scene))
+    style.push('Gothic visual language: dramatic chiaroscuro, intricate dark textures, elegant atmospheric lighting.');
+  const poster = Boolean(title) || /постер|плакат|обкладинк|poster|album cover/iu.test(scene);
+  return {
+    scene: scene || (title ? 'Create an evocative visual for the requested title.' : prompt),
+    title,
+    style: style.join(' '),
+    composition: poster
+      ? 'Designed poster or cover artwork, strong focal point, intentional composition and readable visual hierarchy. Keep important subjects within a centered safe area for vertical presentation.'
+      : 'Compose the image around the requested subject and scene. Do not default to a face or close-up unless requested.',
+    lettering: title ? 'Generate artwork only, without lettering, watermarks or logos. The requested exact title will be typeset separately after generation.' : '',
+    poster
+  };
+}
+
 function requestsAdultContent(prompt) {
   // “non-explicit” describes a safe image and must not be mistaken for a request
   // for explicit content. Other adult terms (for example “nude”) are retained.
@@ -84,7 +116,9 @@ export async function onRequestPost({ request, env }) {
   const adultStyle = ['photorealistic', 'cinematic', 'gothic'].includes(body.adultStyle) ? body.adultStyle : 'photorealistic';
   const novaAura = NOVA_AURAS[body.novaAura] ? body.novaAura : 'violet';
   const fullBodyRequested = /(?:повн(?:ий|а|е|ого)\s+зріст|(?:у|в|на)\s+повн(?:ий|ому|ім)\s+зріст|на\s+весь\s+зріст|від\s+голови\s+до\s+(?:ніг|п.?ят)|full[ -]?body|head[ -]?to[ -]?toe|entire\s+(?:body|figure))/iu.test(prompt);
-  const novaFocus = fullBodyRequested ? 'fullbody' : NOVA_FOCUS[body.novaFocus] ? body.novaFocus : 'portrait';
+  const novaFocus = fullBodyRequested ? 'fullbody' : Object.hasOwn(NOVA_FOCUS, body.novaFocus) ? body.novaFocus : 'auto';
+  const brief = prepareImageBrief(prompt, { allowTitle: !adultMode });
+  const focusInstruction = NOVA_FOCUS[novaFocus] || '';
   const preserveFace = body.preserveFace === true;
   const strictPrompt = body.strictPrompt !== false;
   const seed = validSeed(body.seed);
@@ -94,7 +128,7 @@ export async function onRequestPost({ request, env }) {
     if (reference) {
       const presentationInstruction = presentation === 'feminine' ? 'Use a feminine presentation for the person.' : presentation === 'masculine' ? 'Use a masculine presentation for the person.' : '';
       const identityInstruction = preserveFace ? 'Treat image 0 as the same person. Preserve their key facial characteristics, face shape, and identity while changing only the requested scene, styling, lighting, or clothing. Do not replace the person with a different face.' : '';
-      const modelPrompt = [prompt, NOVA_FOCUS[novaFocus], strictPrompt ? STRICT_PROMPT_SUFFIX : '', identityInstruction, presentationInstruction].filter(Boolean).join('\n\n');
+      const modelPrompt = [brief.scene, focusInstruction, brief.composition, brief.style, brief.lettering, strictPrompt ? STRICT_PROMPT_SUFFIX : '', identityInstruction, presentationInstruction].filter(Boolean).join('\n\n');
       const form = new FormData(); form.append('prompt', modelPrompt); form.append('seed',String(seed)); form.append('guidance','5'); form.append('input_image_0', new Blob([reference.bytes], {type:reference.type}), 'reference-image');
       const request = new Request('https://nova.local/image-reference', {method:'POST',body:form});
       result = await env.AI.run('@cf/black-forest-labs/flux-2-klein-4b', { multipart:{body:request.body,contentType:request.headers.get('content-type')} });
@@ -106,7 +140,7 @@ export async function onRequestPost({ request, env }) {
       const humanSubject = /(?:\bwoman\b|\bfemale\b|\blady\b|\bgirl\b|жінк|дівчин|женщин|девушк)/iu.test(prompt);
       const humanSubjectInstruction = humanSubject ? 'SUBJECT IDENTITY LOCK: The requested subject is a living human woman or female character with a normal human face and natural human anatomy. Do not substitute a skeleton, skull, undead, grim reaper, hooded knight, masked warrior, robot, or armored fantasy figure. Do not add a hood, mask, armor, costume, or weapon unless the user explicitly requests it. Preserve the user requested clothing or lack of specified clothing without inventing fantasy outfits.' : '';
       const priorityInstruction = 'The user description is authoritative. Never replace the requested subject or outfit with a superhero, robot, armored figure, mask, helmet, bodysuit or futuristic costume unless explicitly requested. A visual mood is lighting and background, not permission to change the subject. Respect requested full-body framing.';
-      const modelPrompt = [prompt, humanSubjectInstruction, NOVA_FOCUS[novaFocus], adultInstruction, priorityInstruction, strictPrompt ? STRICT_PROMPT_SUFFIX : '', novaDirection].filter(Boolean).join('\n\n');
+      const modelPrompt = [brief.scene, focusInstruction, brief.composition, brief.style, brief.lettering, humanSubjectInstruction, adultInstruction, priorityInstruction, strictPrompt ? STRICT_PROMPT_SUFFIX : '', novaDirection].filter(Boolean).join('\n\n');
       // FLUX.1 Schnell's published input schema accepts prompt and steps only.
       // Keep the UI seed as metadata, but do not send unsupported seed to the model.
       result = await env.AI.run('@cf/black-forest-labs/flux-1-schnell', {
@@ -118,6 +152,9 @@ export async function onRequestPost({ request, env }) {
     return json({
       image: await outputDataUrl(result),
       referenceUsed: Boolean(reference),
+      title: brief.title,
+      poster: brief.poster,
+      focusApplied: novaFocus,
       seed,
       seedApplied,
       strictPromptApplied: strictPrompt,
