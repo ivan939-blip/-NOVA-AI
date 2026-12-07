@@ -383,3 +383,5 @@
 .nova-refined-chat .nova-inline-voice button[hidden]{display:none!important}
 
 .nova-chat-photo-preview{display:block;max-width:100%;max-height:116px;object-fit:contain;border-radius:10px;border:1px solid #9165b675}.nova-chat-photo-preview[hidden]{display:none!important}
+
+.nova-export-answer{margin-top:8px;font-size:.85rem;color:inherit}.nova-export-answer summary{cursor:pointer;width:fit-content}.nova-export-answer button{margin:6px 6px 0 0;padding:6px 8px;border:1px solid #9165b675;border-radius:8px;background:#38244a;color:inherit}.nova-export-answer small{display:block;margin-top:5px;overflow-wrap:anywhere}
