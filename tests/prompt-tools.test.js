@@ -1,0 +1,3 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {applyPromptTool} from '../src/prompt-tools.js';
+test('presets preserve the exact original text and avoid duplicating instructions',()=>{const original='Кіберпанк, з текстом Dark Angel Dark';const result=applyPromptTool(original,'cover');assert.ok(result.endsWith(original));assert.equal(applyPromptTool(result,'cover'),result);});
+test('enhancer is local and validates empty and oversized input',()=>{assert.throws(()=>applyPromptTool('','enhance'));assert.throws(()=>applyPromptTool('a'.repeat(1800),'detail'));assert.throws(()=>applyPromptTool('x','unknown'));assert.match(applyPromptTool('замок','enhance'),/замок$/);assert.match(applyPromptTool('','fullbody'),/повний зріст/);});
