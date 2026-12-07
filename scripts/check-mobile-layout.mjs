@@ -278,11 +278,19 @@ try {
     await page.locator('.message.nova').last().getByText(/VISION_REQUEST_FAILED/).waitFor();
     assert.match(await page.locator('.message.nova').last().innerText(),/api\/vision/);
     await page.locator('#nova-chat-photo-preview').waitFor({state:'visible'});
-    await page.locator('#nova-remove-attachment').click();
+    assert.match(await page.locator('#nova-chat-attachment').innerText(),/retry\.png/);
+    const failedPhoto=await page.locator('#nova-chat-photo-preview').getAttribute('src');
+    await page.locator('#chat-input').fill('Повтори аналіз фото');
+    await page.locator('.nova-chat-send').click();
+    await page.waitForFunction(()=>!document.querySelector('.nova-chat-send')?.disabled);
+    assert.equal(visionPayload.question,'Повтори аналіз фото');
+    assert.equal(visionPayload.image,failedPhoto,'Retry must reuse the selected photo');
+    assert.match(await page.locator('.message.nova').last().innerText(),/Фіолетовий квадрат/);
+    assert.equal(await page.locator('#nova-chat-photo-preview').isVisible(),false);
 
     assert.equal(requests.length,2,'Photo must not go to ordinary text model');
 
-    await page.locator('#nova-chat-toolbox > summary').click();
+    if(!(await page.locator('#nova-chat-toolbox').evaluate(el=>el.open)))await page.locator('#nova-chat-toolbox > summary').click();
     await page.locator('#nova-chat-file').setInputFiles({name:'test.docx',mimeType:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',buffer:docxFixture()});
     await page.locator('#nova-chat-attachment').filter({hasText:'Файл: test.docx'}).waitFor();
     assert.equal(requests.length,2,'Selecting Word must not send text until requested');
