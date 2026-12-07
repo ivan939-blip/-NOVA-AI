@@ -105,5 +105,4 @@ export function installChatTheme(screen,store){
     document.body.append(dialog);refresh();dialog.showModal();
   };
   screen.querySelector('#nova-open-chat-theme')?.addEventListener('click',open);
-  document.querySelector('#nova-chat-settings')?.addEventListener('click',open);
 }
