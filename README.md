@@ -123,3 +123,7 @@ To run Pages Functions locally with the AI binding, use Wrangler and authenticat
 ```bash
 npx wrangler pages dev dist --ai AI
 ```
+
+### Private cloud image library backups
+
+Run `supabase/migrations/20261207_gallery_backups.sql` in the configured Supabase project's SQL Editor. Keep the bucket private and review any pre-existing broad Storage policies; access must be restricted to the authenticated user's folder. In My Library, sign in and explicitly upload a filtered group, refresh the list, restore or delete a selected backup. Cloud backup files are limited to 6 MiB each; local backup limits are unchanged. No automatic photo upload, public links, service-role key in the app or end-to-end encryption. Storage uses the project's quota; real cloud access requires the migration and a configured account. Older copies are not overwritten, and restores skip existing IDs.
