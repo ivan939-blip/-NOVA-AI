@@ -261,6 +261,18 @@ try {
     const novaChatId=await page.evaluate(()=>JSON.parse(localStorage.getItem('nova-active-conversation')));
     await page.locator('[data-character-photo="LUNA"]').setInputFiles({name:'portrait.png',mimeType:'image/png',buffer:Buffer.from(png,'base64')});
     await page.locator('.nova-character-card').filter({hasText:'LUNA'}).locator('.nova-character-card-art img').waitFor();
+    if(width===393){
+      const portraitPage=await context.newPage();
+      await portraitPage.route('**/*', route=>new URL(route.request().url()).origin===url?route.continue():route.abort());
+      await portraitPage.goto(url,{waitUntil:'domcontentloaded'});
+      await portraitPage.locator('.nova-assistant-tile[data-go="characters"]').click();
+      await portraitPage.locator('.nova-character-card').filter({hasText:'LUNA'}).locator('.nova-character-card-art img').waitFor();
+      portraitPage.once('dialog',d=>d.accept());
+      await portraitPage.locator('#import-portraits').setInputFiles({name:'NOVA-portraits.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify({format:'nova-portraits',version:1,portraits:{NYX:'data:image/png;base64,'+png}}))});
+      await portraitPage.locator('.nova-character-card').filter({hasText:'NYX'}).locator('.nova-character-card-art img').waitFor();
+      assert.ok(await portraitPage.locator('.nova-character-card').filter({hasText:'LUNA'}).locator('.nova-character-card-art img').isVisible(),'Partial restore must not erase other portraits');
+      await portraitPage.close();
+    }
     await page.locator('[data-character="LUNA"]').click();
     assert.notEqual(await page.evaluate(()=>JSON.parse(localStorage.getItem('nova-active-conversation'))),novaChatId);
     assert.match(await page.locator('.nova-chat-portrait').getAttribute('src'),/^data:image\/jpeg;base64,/);
