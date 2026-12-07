@@ -33,7 +33,8 @@ try {
     });
     console.log(width+'x'+height, JSON.stringify(layout));
     await page.screenshot({path:'layout-checks/home-'+width+'x'+height+'.png',fullPage:true});
-    assert.equal(layout.tiles.length,6,'Expected all six home tiles');
+    assert.equal(layout.tiles.length,6,'Expected all six approved home tiles');
+    assert.equal(await page.locator('[data-go="video"], #video-prompt, #generate-real-video').count(),0,'Removed video studio must not appear');
     assert.equal(layout.columns,2,'Expected two columns');
     assert.ok(layout.documentWidth <= width+1,'Horizontal overflow');
     assert.ok(layout.tiles.every(t=>t.left>=-1&&t.right<=width+1&&t.height>=44),'Tiles must fit width and remain touchable');
