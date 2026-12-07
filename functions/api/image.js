@@ -1,3 +1,4 @@
+import { studioStyle } from '../../src/image-studio-settings.js';
 const json = (body, status = 200) => Response.json(body, { status, headers: { 'Cache-Control': 'no-store' } });
 const MAX_BODY_CHARS = 1_500_000;
 const MAX_PROMPT_CHARS = 1_800;
@@ -167,6 +168,7 @@ export async function onRequestPost({ request, env }) {
   const novaFocus = fullBodyRequested ? 'fullbody' : Object.hasOwn(NOVA_FOCUS, body.novaFocus) ? body.novaFocus : 'auto';
   const brief = prepareImageBrief(prompt, { allowTitle: !adultMode, hasReference: Boolean(reference), selectedRatio: body.aspectRatio });
   const focusInstruction = NOVA_FOCUS[novaFocus] || '';
+  const artStyle = adultMode ? '' : studioStyle(body.artStyle);
   const preserveFace = body.preserveFace === true;
   const strictPrompt = body.strictPrompt !== false;
   const seed = validSeed(body.seed);
@@ -178,7 +180,7 @@ export async function onRequestPost({ request, env }) {
     if (reference) {
       const presentationInstruction = presentation === 'feminine' ? 'Use a feminine presentation for the person.' : presentation === 'masculine' ? 'Use a masculine presentation for the person.' : '';
       const identityInstruction = preserveFace ? 'Treat image 0 as the same person. Preserve their key facial characteristics, face shape, and identity while changing only the requested scene, styling, lighting, or clothing. Do not replace the person with a different face.' : '';
-      const modelPrompt = [brief.scene, focusInstruction, brief.composition, brief.style, brief.artDirection, brief.lettering, strictPrompt ? STRICT_PROMPT_SUFFIX : '', identityInstruction, presentationInstruction].filter(Boolean).join('\n\n');
+      const modelPrompt = [brief.scene, artStyle, focusInstruction, brief.composition, brief.style, brief.artDirection, brief.lettering, strictPrompt ? STRICT_PROMPT_SUFFIX : '', identityInstruction, presentationInstruction].filter(Boolean).join('\n\n');
       const form = new FormData(); form.append('prompt', modelPrompt); form.append('seed',String(seed)); form.append('guidance','5'); form.append('width',String(dimensions[0])); form.append('height',String(dimensions[1])); form.append('input_image_0', new Blob([reference.bytes], {type:reference.type}), 'reference-image');
       const request = new Request('https://nova.local/image-reference', {method:'POST',body:form});
       result = await env.AI.run('@cf/black-forest-labs/flux-2-klein-4b', { multipart:{body:request.body,contentType:request.headers.get('content-type')} });
@@ -190,7 +192,7 @@ export async function onRequestPost({ request, env }) {
       const humanSubject = /(?:\bwoman\b|\bfemale\b|\blady\b|\bgirl\b|жінк|дівчин|женщин|девушк)/iu.test(prompt);
       const humanSubjectInstruction = humanSubject ? 'SUBJECT IDENTITY LOCK: The requested subject is a living human woman or female character with a normal human face and natural human anatomy. Do not substitute a skeleton, skull, undead, grim reaper, hooded knight, masked warrior, robot, or armored fantasy figure. Do not add a hood, mask, armor, costume, or weapon unless the user explicitly requests it. Preserve the user requested clothing or lack of specified clothing without inventing fantasy outfits.' : '';
       const priorityInstruction = 'The user description is authoritative. Never replace the requested subject or outfit with a superhero, robot, armored figure, mask, helmet, bodysuit or futuristic costume unless explicitly requested. A visual mood is lighting and background, not permission to change the subject. Respect requested full-body framing.';
-      const modelPrompt = [brief.scene, artPlan, brief.creativeSubject, focusInstruction, brief.composition, brief.style, brief.artDirection, brief.lettering, humanSubjectInstruction, adultInstruction, priorityInstruction, strictPrompt ? STRICT_PROMPT_SUFFIX : '', novaDirection].filter(Boolean).join('\n\n');
+      const modelPrompt = [brief.scene, artStyle, artPlan, brief.creativeSubject, focusInstruction, brief.composition, brief.style, brief.artDirection, brief.lettering, humanSubjectInstruction, adultInstruction, priorityInstruction, strictPrompt ? STRICT_PROMPT_SUFFIX : '', novaDirection].filter(Boolean).join('\n\n');
       // Cover artwork uses the documented Lucid Origin native size and guidance schema.
       // Never retry quota, billing or safety failures with another model.
       if (brief.poster && !adultMode && !requestedAdultContent) {

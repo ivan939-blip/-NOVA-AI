@@ -42,3 +42,8 @@ test('manual aspect ratio overrides automatic prompt and reference inference',as
  const sdk={auth:{getMonthlyUsage:async()=>({allowanceInfo:{remaining:100}})},ai:{txt2img:async(p,o)=>{assert.deepEqual(o.ratio,{w:16,h:9});return {src:'data:image/png;base64,AA=='};}}};
  const result=await generatePuter(sdk,'квадратна обкладинка',{aspectRatio:'16:9',referenceRatio:'1:1'});assert.equal(result.ratio,'16:9');
 });
+
+test('selected style is added without replacing original prompt',async()=>{
+ const sdk={auth:{getMonthlyUsage:async()=>({allowanceInfo:{remaining:100}})},ai:{txt2img:async(p)=>{assert.match(p,/^red car/);assert.match(p,/Anime illustration/);return {src:'data:image/png;base64,AA=='};}}};
+ await generatePuter(sdk,'red car',{artStyle:'anime'});
+});

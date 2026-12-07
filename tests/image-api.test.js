@@ -390,3 +390,7 @@ test('manual ratio overrides prompt and sets native cover dimensions',async()=>{
  const res=await post(JSON.stringify({prompt:'квадратна обкладинка',aspectRatio:'16:9'}),{AI:{run:async(model,options)=>{assert.equal(options.width,1152);assert.equal(options.height,648);assert.match(options.prompt,/Horizontal 16:9 composition/);return {image:'YWJj'};}}});
  assert.equal(res.status,200);assert.equal((await res.json()).aspectRatio,'16:9');
 });
+
+test('manual style reaches Cloudflare without replacing subject',async()=>{
+ const res=await post(JSON.stringify({prompt:'red car',artStyle:'gothic'}),{AI:{run:async(_model,options)=>{assert.match(options.prompt,/^red car/);assert.match(options.prompt,/Gothic visual aesthetic/);return {image:'YWJj'};}}});assert.equal(res.status,200);
+});

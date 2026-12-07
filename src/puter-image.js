@@ -1,3 +1,4 @@
+import { studioStyle } from './image-studio-settings.js';
 export const PUTER_MODEL='gpt-image-2.6-sunburst';
 export function imageRatio(prompt,referenceRatio){
   const p=String(prompt).toLowerCase();
@@ -18,7 +19,7 @@ export function puterError(error){
 export function wantsHighResolution(prompt){
   return /(?:^|[^\p{L}\d])(?:2k|2к|2048\s*[xх×]\s*2048|режим\s+високої\s+якості|висок[ау]\s+роздільн[ау]\s+здатн[іо]ст[ьі])(?:$|[^\p{L}\d])/iu.test(String(prompt));
 }
-export async function generatePuter(sdk,prompt,{reference,referenceRatio,preserveFace=false,presentation='unspecified',highResolution=false,aspectRatio}={}){
+export async function generatePuter(sdk,prompt,{reference,referenceRatio,preserveFace=false,presentation='unspecified',highResolution=false,aspectRatio,artStyle}={}){
   const ratio=['1:1','9:16','16:9'].includes(aspectRatio)?aspectRatio:imageRatio(prompt,referenceRatio);
   const [w,h]=ratio.split(':').map(Number);
   const size=({'1:1':{w:1536,h:1536},'16:9':{w:2048,h:1152},'9:16':{w:1152,h:2048}})[ratio];
@@ -32,6 +33,8 @@ export async function generatePuter(sdk,prompt,{reference,referenceRatio,preserv
     if(presentation==='masculine')hints.push('The user selected masculine presentation.');
     prompt=prompt+'\n\n'+hints.join(' ');
   }
+  const style=studioStyle(artStyle);
+  if(style)prompt+='\n\nStyle direction, preserve the requested subject and explicit details: '+style;
   let usage;
   try{usage=await sdk.auth.getMonthlyUsage();}catch{throw new PuterUnavailable('Не вдалося перевірити квоту Puter. Запит не надіслано.');}
   const balance=usage?.allowanceInfo?.remaining;
