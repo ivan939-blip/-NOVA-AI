@@ -70,7 +70,7 @@ try {
       assert.equal(puterCalls.length,1);
       assert.equal(puterCalls[0].prompt,'Квадратна обкладинка 3 на 3 Dark Angel Dark');
       assert.deepEqual(puterCalls[0].options,{model:'gpt-image-2.6-sunburst',quality:'medium',ratio:{w:1,h:1},test_mode:false});
-      assert.match(await page.locator('.generated-image .notice').innerText(),/GPT Image 2.6 Sunburst/);
+      assert.match(await page.locator('.generated-image .notice:not(#image-autosave-status)').innerText(),/GPT Image 2.6 Sunburst/);
       assert.equal(await page.locator('.generated-image img').evaluate(el=>el.naturalWidth),16,'Puter image must retain original dimensions');
       assert.equal(imageRequests.length,0,'Puter must not call Cloudflare');
       assert.ok(await page.locator('.download-image').isVisible());
@@ -135,7 +135,7 @@ try {
         return {width:canvas.width,height:canvas.height,bright};
       });
       assert.equal(rendered.width,1080);assert.equal(rendered.height,1080);
-      assert.match(await page.locator('.generated-image .notice').innerText(),/1:1/);
+      assert.match(await page.locator('.generated-image .notice:not(#image-autosave-status)').innerText(),/1:1/);
       assert.ok(rendered.bright>500,'Exact-title overlay must visibly appear in final PNG');
       await page.unroute('**/api/image');
     }
