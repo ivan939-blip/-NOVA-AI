@@ -14,14 +14,15 @@ export async function readCloudMemory(client,userId){
  if(error)throw Error('Не вдалося прочитати хмарну пам’ять. Перевір з’єднання та налаштування Supabase.');
  return validateCloudMemory(data,userId);
 }
-export async function saveCloudMemory(client,userId,notes,expectedRevision){
+export async function saveCloudMemory(client,userId,notes,expectedRevision,expectedUpdatedAt){
  const safe=cloudNotes(notes);
  if(safe.length!==normalizeMemory(notes).length)throw Error('Видали ймовірні секрети з нотаток перед синхронізацією.');
  const updated_at=new Date().toISOString();
  const base=client.from(TABLE);
- const query=expectedRevision===null
+ let query=expectedRevision===null
   ?base.insert({user_id:userId,notes:safe,revision:1,updated_at})
   :base.update({notes:safe,revision:expectedRevision+1,updated_at}).eq('user_id',userId).eq('revision',expectedRevision);
+ if(expectedRevision!==null&&typeof expectedUpdatedAt==='string')query=query.eq('updated_at',expectedUpdatedAt);
  const {data,error}=await query.select(fields).maybeSingle();
  if(error||!data)throw Error('Копію не збережено. Можливо, її змінив інший пристрій. Перевір хмарну версію повторно.');
  return validateCloudMemory(data,userId);
