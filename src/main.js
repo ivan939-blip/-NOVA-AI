@@ -545,7 +545,7 @@ async function askNOVA(text, options={}) {
     const result=await fetch(`${import.meta.env.BASE_URL}api/chat`,{
       method:'POST',
       headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({messages:[...history,{role:'user',content:text}],attachment:options.attachment||undefined,research:options.research===true,stream:false,voiceMode:voiceConversationMode,personalMemory,personalProfile:normalizeProfile(store.get(PROFILE_KEY,null)),relatedHistory:recallEnabled?recallHistory(characterChats(conversations,activeCharacter),activeConversationId,memoryQuery(text,messages)):[],persona:characterDescription(activeCharacter),adultTone:Boolean(adult&&adultTone),styleMemory:adult&&adultTone&&adultLearning?adultVocabulary:undefined}),
+      body:JSON.stringify({messages:[...history,{role:'user',content:text}],attachment:options.attachment||undefined,research:options.research===true,stream:!voiceConversationMode,voiceMode:voiceConversationMode,personalMemory,personalProfile:normalizeProfile(store.get(PROFILE_KEY,null)),relatedHistory:recallEnabled?recallHistory(characterChats(conversations,activeCharacter),activeConversationId,memoryQuery(text,messages)):[],persona:characterDescription(activeCharacter),adultTone:Boolean(adult&&adultTone),styleMemory:adult&&adultTone&&adultLearning?adultVocabulary:undefined}),
       signal:controller.signal
     });
 
@@ -561,7 +561,7 @@ async function askNOVA(text, options={}) {
 
     const contentType=result.headers.get('content-type') || '';
     if(contentType.includes('text/event-stream') && result.body) {
-      reply={role:'nova',speaker,text:''};
+      reply={role:'nova',speaker,text:'',autoMemorySaved:autoSaved};
       messages.push(reply);
       render();
       const replyEl=document.querySelector('.messages .message.nova:last-child .nova-answer-content');
@@ -574,47 +574,31 @@ async function askNOVA(text, options={}) {
         reply.text+=chunk;
         if(replyEl){const scroller=replyEl.closest('.messages');const follow=scroller&&scroller.scrollHeight-scroller.scrollTop-scroller.clientHeight<90;replyEl.innerHTML=renderAnswerMarkdown(reply.text);if(follow)scroller.scrollTop=scroller.scrollHeight;}
       };
+      let terminal=false;
       const parseEvent=(event)=>{
         const data=event.split(/\r?\n/).filter(line=>line.startsWith('data:')).map(line=>line.slice(5).trim()).join('\n');
-        if(!data || data==='[DONE]') return;
-        try {
-          const packet=JSON.parse(data);
-          const delta=packet?.choices?.[0]?.delta?.content
-            ?? packet?.choices?.[0]?.message?.content
-            ?? packet?.response
-            ?? '';
-          if(Array.isArray(delta)) addChunk(delta.map(part=>typeof part==='string'?part:part?.text||'').join(''));
-          else if(typeof delta==='string') addChunk(delta);
-        } catch {
-          // Ignore non-JSON keep-alive/event frames.
-        }
+        if(!data)return;
+        if(data==='[DONE]'){terminal=true;return;}
+        let packet;try{packet=JSON.parse(data);}catch{return;}
+        if(packet.error)throw Error(typeof packet.error==='string'?packet.error:packet.error.message||'Помилка потоку AI.');
+        const delta=packet?.choices?.[0]?.delta?.content ?? packet?.choices?.[0]?.message?.content ?? packet?.response ?? '';
+        if(Array.isArray(delta))addChunk(delta.map(part=>typeof part==='string'?part:part?.text||'').join(''));
+        else if(typeof delta==='string')addChunk(delta);
+        const finish=packet?.choices?.[0]?.finish_reason??packet?.finish_reason;
+        if(['length','max_tokens','max_output_tokens'].includes(finish))reply.truncated=true;
+        if(finish||packet.done===true)terminal=true;
       };
-
-      let lastChunkAt=Date.now();
-      let pendingRead=reader.read();
-      let streamDone=false;
-      while(true) {
-        let idleTimer;
-        const next=await Promise.race([
-          pendingRead,
-          new Promise(resolve=>{idleTimer=setTimeout(()=>resolve({idle:true}),2500);})
-        ]);
-        clearTimeout(idleTimer);
-        if(next.idle){
-          if(reply.text.trim()&&Date.now()-lastChunkAt>=2500)break;
-          continue;
+      try{
+        while(!terminal){
+          const next=await reader.read();
+          if(next.done){buffer+=decoder.decode();if(buffer.trim())parseEvent(buffer);break;}
+          buffer+=decoder.decode(next.value,{stream:true});
+          const events=buffer.split(/\r?\n\r?\n/);
+          buffer=events.pop()||'';
+          for(const event of events){parseEvent(event);if(terminal)break;}
         }
-        if(next.done){streamDone=true;break;}
-        lastChunkAt=Date.now();
-        buffer+=decoder.decode(next.value,{stream:true});
-        const events=buffer.split(/\r?\n\r?\n/);
-        buffer=events.pop() || '';
-        events.forEach(parseEvent);
-        pendingRead=reader.read();
-      }
-      if(streamDone){buffer+=decoder.decode();if(buffer.trim())parseEvent(buffer);}
-      if(!reply.text.trim()) throw new Error('Модель повернула порожню відповідь.');
-      if(!streamDone){reader.cancel().catch(()=>{});}
+      }finally{void reader.cancel().catch(()=>{});}
+      if(!reply.text.trim())throw Error('Модель повернула порожню відповідь.');
     } else {
       const data=await result.json();
       if(typeof data.answer!=='string'||!data.answer.trim()) throw new Error(data.error || 'Сервер не повернув текст відповіді.');
