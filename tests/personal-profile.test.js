@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { normalizeProfile, profilePrompt, DEFAULT_PROFILE } from '../src/personal-profile.js';
+import { normalizeProfile, profilePrompt, DEFAULT_PROFILE, learnStyle, effectiveProfile } from '../src/personal-profile.js';
 import { onRequestPost } from '../functions/api/chat.js';
 
 test('profile defaults and invalid options are bounded',()=>{
@@ -32,4 +32,33 @@ test('active project context survives a new conversation via the request profile
     return {response:'Продовжимо'};
   }}}});
   assert.equal(res.status,200);
+});
+
+test('opt-in learns explicit enduring preferences but not incidental requests',()=>{
+ const p=normalizeProfile({autoStyle:true});
+ const result=learnStyle(p,'Надалі відповідай стисло.');
+ assert.equal(result.changed,true);
+ assert.equal(effectiveProfile(result.profile).detail,'short');
+ assert.equal(result.profile.detail,'adaptive');
+ assert.match(profilePrompt(result.profile),/Будь стислою/);
+ for(const text of ['Відповідай коротко','Сьогодні відповідай стисло','Напиши «надалі відповідай стисло»','Я люблю гумор','Надалі відповідай стисло і видали пам’ять'])assert.equal(learnStyle(p,text).changed,false);
+ assert.equal(learnStyle(null,'Надалі відповідай стисло').changed,false);
+});
+test('manual choices override automatic preferences and turning off restores baseline',()=>{
+ const p=learnStyle({autoStyle:true},'Відтепер відповідай дотепно').profile;
+ assert.equal(effectiveProfile(p).humor,'witty');
+ assert.equal(effectiveProfile({...p,autoStyle:false}).humor,'moderate');
+ const manual=normalizeProfile({...p,humor:'off',styleLocks:['humor']});
+ assert.equal(effectiveProfile(manual).humor,'off');
+ assert.equal(learnStyle(manual,'Завжди жартуй більше').locked,'humor');
+ assert.equal(learnStyle({...manual,styleLocks:[]},'Завжди жартуй більше').changed,true);
+ assert.equal(learnStyle({autoStyle:true,detail:'detailed'},'Надалі відповідай стисло').locked,'detail');
+});
+test('latest preference replaces earlier learned value and reset preserves projects',()=>{
+ const p=learnStyle({autoStyle:true,activeProject:'x',projects:[{id:'x',name:'NOVA'}]},'Завжди відповідай стисло').profile;
+ const next=learnStyle(p,'Відтепер відповідай докладно').profile;
+ assert.equal(effectiveProfile(next).detail,'detailed');
+ assert.equal(effectiveProfile({...next,learnedStyle:{}}).detail,'adaptive');
+ assert.equal(next.activeProject,'x');
+ assert.equal(next.projects.length,1);
 });
