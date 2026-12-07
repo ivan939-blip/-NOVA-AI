@@ -397,3 +397,5 @@ test('manual ratio overrides prompt and sets native cover dimensions',async()=>{
 test('manual style reaches Cloudflare without replacing subject',async()=>{
  const res=await post(JSON.stringify({prompt:'red car',artStyle:'gothic'}),{AI:{run:async(_model,options)=>{assert.match(options.prompt,/^red car/);assert.match(options.prompt,/Gothic visual aesthetic/);return {image:PNG_BASE64};}}});assert.equal(res.status,200);
 });
+
+test('distinguishes Cloudflare quota, capacity, account and paid model failures without leaking error text',async()=>{for(const [providerCode,code] of [[3036,'IMAGE_DAILY_QUOTA'],[3040,'IMAGE_CAPACITY'],[5018,'IMAGE_ACCOUNT_ACCESS'],[5035,'IMAGE_PAID_MODEL'],[5028,'IMAGE_MODEL_UNAVAILABLE']]){const res=await post(JSON.stringify({prompt:'moonlit garden'}),{AI:{run:async()=>{throw Object.assign(Error('private metadata'),{code:providerCode});}}});assert.equal(res.status,502);const body=await res.json();assert.equal(body.code,code);assert.equal(body.providerCode,providerCode);assert.doesNotMatch(JSON.stringify(body),/private metadata/);}});

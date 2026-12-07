@@ -1027,7 +1027,7 @@ async function generateImage(provider='auto'){
       body:JSON.stringify({prompt,aspectRatio:selectedRatio,artStyle,referenceImage:imageReference||undefined,presentation:imagePresentation,preserveFace,adultMode:Boolean(adult&&active==='adult'),adultModel,adultStyle,novaFocus:'auto',seed:Math.floor(Math.random()*4_294_967_295)+1,strictPrompt:true,smartArt:active==='image'}),signal:controller.signal
     });
     const data=await res.json().catch(()=>({}));
-    if(!res.ok)throw new Error(data.error||data.code||'Сервер не повернув зображення.');
+    if(!res.ok)throw new Error((data.error||data.code||'Сервер не повернув зображення.')+(Number.isInteger(data.providerCode)?' (Cloudflare '+data.providerCode+')':''));
     if(typeof data.image!=='string'||!data.image.startsWith('data:image/'))throw new Error('Сервер повернув некоректне зображення.');
     const ratio=['1:1','16:9','9:16'].includes(data.aspectRatio)?data.aspectRatio:'9:16';
     const source=await formatImagePortrait916(data.image, typeof data.title==='string'?data.title:'', data.poster===true,ratio,data.titleStyle,resolution);

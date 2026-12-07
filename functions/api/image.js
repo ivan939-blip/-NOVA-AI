@@ -284,23 +284,22 @@ export async function onRequestPost({ request, env }) {
     // it can contain request metadata or internal provider details.
     console.error('NOVA image generation failed');
     const detail = String(error?.message || 'Unknown Workers AI error');
-    const quotaOrAccess = /quota|limit|neuron|billing|account|not enabled|not available|rate.limit/i.test(detail);
-    const modelUnavailable = /no such model|model not found|unknown model|model does not exist|not supported|model_error/i.test(detail);
-    const invalidPayload = /invalid|schema|validation|parameter|input|seed/i.test(detail);
-    const failureCode = quotaOrAccess ? 'IMAGE_QUOTA_OR_ACCESS' : modelUnavailable ? 'IMAGE_MODEL_UNAVAILABLE' : invalidPayload ? 'IMAGE_MODEL_INPUT_REJECTED' : 'IMAGE_GENERATION_FAILED';
-    return json({
-      error: reference
-        ? 'Не вдалося обробити фото-референс у Workers AI. Спробуй інше зображення або повтори пізніше.'
-        : quotaOrAccess
-        ? 'Генерація зображень недоступна для цього Workers AI акаунта або вичерпано його ліміт.'
-        : requestedAdultContent
-        ? 'Поточна Workers AI модель відхилила цей дорослий опис. Спробуй неявний fashion або художній портрет повнолітнього вигаданого персонажа.'
-        : modelUnavailable
-        ? 'Модель генерації зараз недоступна у Workers AI. Перевір її доступність у Cloudflare.'
-        : invalidPayload
-        ? 'Workers AI відхилив параметри генерації. Спробуй ще раз без фото.'
-        : 'Workers AI не створив зображення. Спробуй пізніше або перевір журнал помилок Cloudflare.',
-      code: reference ? 'IMAGE_REFERENCE_GENERATION_FAILED' : requestedAdultContent && !quotaOrAccess && !modelUnavailable ? 'ADULT_CONTENT_RESTRICTED' : failureCode
+    const known = new Set([3036,4006,3040,5018,3041,3023,5035,5007,3042,5028,3007]);
+    const candidates = [error?.code,error?.errorCode,...(detail.match(/\b\d{4}\b/g)||[])].map(Number);
+    const providerCode = candidates.find(n=>known.has(n))||null;
+    const safety = /safety|moderation|content.policy|content.filter/i.test(detail);
+    let code='IMAGE_GENERATION_FAILED', message='Workers AI не створив зображення. Перевір журнал помилок Cloudflare.';
+    if(safety){code='IMAGE_CONTENT_REJECTED';message='Модель відхилила опис за правилами контенту.';}
+    else if([3036,4006].includes(providerCode)||/daily free allocation|quota exceeded|neurons? per day/i.test(detail)){code='IMAGE_DAILY_QUOTA';message='Вичерпано добову квоту Cloudflare. За правилами сервісу вона оновлюється о 00:00 UTC.';}
+    else if(providerCode===3040||/out of capacity|capacity temporarily exceeded|rate.limit/i.test(detail)){code='IMAGE_CAPACITY';message='Cloudflare тимчасово перевантажений або обмежив частоту запитів. Повтори пізніше.';}
+    else if(providerCode===5035||/requires workers paid|paid plan required/i.test(detail)){code='IMAGE_PAID_MODEL';message='Ця модель потребує платного тарифу Cloudflare. Не підключай оплату, якщо користуєшся лише безкоштовним режимом.';}
+    else if([5018,3041,3023].includes(providerCode)||/private model|account not allowed|account blocked|service unavailable for account/i.test(detail)){code='IMAGE_ACCOUNT_ACCESS';message='Cloudflare не дозволяє цьому акаунту використовувати модель або сервіс. Перевір доступ у Workers AI.';}
+    else if([5007,3042,5028].includes(providerCode)||/no such model|model not found|unknown model|model does not exist|deprecated/i.test(detail)){code='IMAGE_MODEL_UNAVAILABLE';message='Модель генерації недоступна або застаріла.';}
+    else if(/quota|limit|neuron|billing|account|not enabled|not available/i.test(detail)){code='IMAGE_QUOTA_OR_ACCESS';message='Cloudflare повідомив про обмеження акаунта або квоти. Точний код уточни в журналі Workers AI.';}
+    else if(/invalid|schema|validation|parameter|input|seed/i.test(detail)){code='IMAGE_MODEL_INPUT_REJECTED';message='Workers AI відхилив параметри генерації.';}
+    else if(reference){code='IMAGE_REFERENCE_GENERATION_FAILED';message='Не вдалося обробити фото-референс у Workers AI.';}
+    console.error('NOVA image diagnostic',code,providerCode||'unknown');
+    return json({error:message,code,...(providerCode?{providerCode}:{})
     }, 502);
   }
 }
