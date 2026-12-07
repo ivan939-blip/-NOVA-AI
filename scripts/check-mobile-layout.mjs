@@ -335,6 +335,21 @@ try {
     assert.equal(await page.locator('.nova-sources a').last().getAttribute('href'),'https://example.com/news');
     assert.match(await page.locator('.nova-sources').last().innerText(),/Індексація: 2026-12-06/);
     assert.doesNotMatch(await page.locator('.nova-sources').last().innerText(),/Unsafe link/);
+
+    const exportMenu=page.locator('.message.nova .nova-export-answer').last();
+    await exportMenu.locator('summary').click();
+    const wordDownload=page.waitForEvent('download');
+    await exportMenu.getByRole('button',{name:'Word (.docx)',exact:true}).click();
+    assert.match((await wordDownload).suggestedFilename(),/^NOVA-\d+\.docx$/);
+    await page.route('**/api/chat',route=>route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({answer:'| Назва | Сума |\n| --- | --- |\n| Товар | 187,50 |'})}));
+    await page.locator('#chat-input').fill('Створи таблицю');
+    await page.locator('.nova-chat-send').click();
+    await page.locator('.message.nova .nova-answer-content').filter({hasText:'187,50'}).last().waitFor();
+    const excelMenu=page.locator('.message.nova .nova-export-answer').last();
+    await excelMenu.locator('summary').click();
+    const excelDownload=page.waitForEvent('download');
+    await excelMenu.getByRole('button',{name:'Excel (.xlsx)',exact:true}).click();
+    assert.match((await excelDownload).suggestedFilename(),/^NOVA-\d+\.xlsx$/);
     await context.close();
   }
 } finally {
