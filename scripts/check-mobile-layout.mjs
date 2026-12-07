@@ -350,6 +350,24 @@ try {
     const excelDownload=page.waitForEvent('download');
     await excelMenu.getByRole('button',{name:'Excel (.xlsx)',exact:true}).click();
     assert.match((await excelDownload).suggestedFilename(),/^NOVA-\d+\.xlsx$/);
+
+    const pdfDownload=page.waitForEvent('download',{timeout:60000});
+    await excelMenu.getByRole('button',{name:'PDF (.pdf)',exact:true}).click();
+    assert.match((await pdfDownload).suggestedFilename(),/^NOVA-\d+\.pdf$/);
+
+    const pdfResult=await page.evaluate(async()=>{
+      const root=new URL('./pdf-runtime/',document.baseURI);
+      // Use the same locally bundled browser writer and PDF.js reader as the application.
+      const make=globalThis.pdfMake;
+      if(!make)throw Error('PDF export runtime not loaded');
+      const bytes=await make.createPdf({content:['Українська мова: ї, є, ґ, і.'],defaultStyle:{font:'Roboto'}}).getBuffer();
+      const pdfjs=await import(root.href+'build/pdf.mjs');
+      pdfjs.GlobalWorkerOptions.workerSrc=root.href+'build/pdf.worker.mjs';
+      const task=pdfjs.getDocument({data:new Uint8Array(bytes),isEvalSupported:false,useWasm:false});
+      try{const doc=await task.promise;const p=await doc.getPage(1);return (await p.getTextContent()).items.map(i=>i.str).join(' ');}
+      finally{await task.destroy();}
+    });
+    assert.match(pdfResult,/Українська мова: ї, є, ґ, і\./);
     await context.close();
   }
 } finally {
