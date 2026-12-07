@@ -557,11 +557,17 @@
 .app-shell:has(.nova-refined-chat) .nova-refined-chat{
  background:radial-gradient(ellipse at 50% 0%,#54152588,transparent 48%),#10070b;
 }
-.nova-refined-chat .nova-message-stage .message-body{
- background:linear-gradient(145deg,#36131eed,#1b0c13ea);border-color:#c35b6a88;
+.nova-refined-chat .nova-message-stage .message-body,
+.nova-theme-preview .nova-preview-content span{
+ background:rgb(16 7 13 / 22%);
+ border-color:rgb(233 158 173 / 16%);
+ box-shadow:none;
+ text-shadow:0 1px 3px #09060b,0 0 5px #09060b99;
 }
-.nova-refined-chat .nova-message-stage .message.user .message-body{
- background:linear-gradient(145deg,#732238ef,#421221ef);border-color:#ed829099;
+.nova-refined-chat .nova-message-stage .message.user .message-body,
+.nova-theme-preview .nova-preview-content span + span{
+ background:rgb(61 14 33 / 25%);
+ border-color:rgb(245 165 183 / 23%);
 }
 .nova-refined-chat .composer{background:linear-gradient(145deg,#451622,#210b13);border-color:#db7781;box-shadow:0 0 10px #ef233c44}
 .nova-refined-chat .nova-chat-dock{background:#13090e}
