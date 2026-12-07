@@ -76,18 +76,19 @@ try {
       assert.equal(imageRequests[1].prompt,imageRequests[0].prompt,'Repeat must not duplicate builder text');
       assert.ok(await page.locator('.download-image').isVisible());
       await page.unroute('**/api/image');
-      await page.route('**/api/image',route=>route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({image:mockImage,title:'Dark Angel Dark',poster:true,seedApplied:false})}));
-      await page.locator('#image-prompt').fill('Кіберпанк та напиши Dark Angel Dark');
+      await page.route('**/api/image',route=>route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({image:mockImage,title:'Dark Angel Dark',poster:true,aspectRatio:'1:1',seedApplied:false})}));
+      await page.locator('#image-prompt').fill('Кіберпанк готівки та індустріал Денс 3 на 3 додай текст Dark Angel Dark');
       await page.locator('#generate-image').click();
       await page.locator('.generated-image img').waitFor();
       const rendered=await page.locator('.generated-image img').evaluate(async el=>{
         await el.decode();const canvas=document.createElement('canvas');canvas.width=el.naturalWidth;canvas.height=el.naturalHeight;
         const ctx=canvas.getContext('2d');ctx.drawImage(el,0,0);
-        const pixels=ctx.getImageData(60,1610,960,260).data;
+        const pixels=ctx.getImageData(60,790,960,270).data;
         let bright=0;for(let i=0;i<pixels.length;i+=4)if(pixels[i]>210&&pixels[i+1]>180&&pixels[i+2]>210)bright++;
         return {width:canvas.width,height:canvas.height,bright};
       });
-      assert.equal(rendered.width,1080);assert.equal(rendered.height,1920);
+      assert.equal(rendered.width,1080);assert.equal(rendered.height,1080);
+      assert.match(await page.locator('.generated-image .notice').innerText(),/1:1/);
       assert.ok(rendered.bright>500,'Exact-title overlay must visibly appear in final PNG');
       await page.unroute('**/api/image');
     }

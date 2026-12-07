@@ -249,3 +249,34 @@ test('explicit portrait and full-body composition remain available', async () =>
     assert.equal((await res.json()).focusApplied,expected);
   }
 });
+
+
+test('exact Ukrainian music cover request recognizes typo, genre, square ratio and title theme', async () => {
+  const prompt='Зроби картинку в стилі кіберпанк готівки та індустріал Денс 3 на 3 додай текст Dark Angel Dark';
+  const res=await post(JSON.stringify({prompt}),{AI:{run:async (_model,options)=>{
+    assert.match(options.prompt,/Square 1:1 composition/);
+    assert.match(options.prompt,/Gothic visual language/);
+    assert.match(options.prompt,/Industrial music artwork/);
+    assert.match(options.prompt,/Electronic dance music/);
+    assert.match(options.prompt,/black feathered wings/);
+    assert.match(options.prompt,/No soldiers, tactical armor/);
+    return {image:'YWJj'};
+  }}});
+  assert.equal(res.status,200);
+  const body=await res.json();assert.equal(body.aspectRatio,'1:1');assert.equal(body.title,'Dark Angel Dark');
+});
+
+test('explicit subject is not replaced by a title-derived angel', async () => {
+  const res=await post(JSON.stringify({prompt:'Кіберпанк, червоний автомобіль, 3:3, додай текст Dark Angel Dark'}),{AI:{run:async (_model,options)=>{
+    assert.match(options.prompt,/червоний автомобіль/);
+    assert.doesNotMatch(options.prompt,/Central symbolic motif/);
+    return {image:'YWJj'};
+  }}});
+  assert.equal((await res.json()).aspectRatio,'1:1');
+});
+test('recognizes explicit horizontal ratio and music cover default', async () => {
+  for(const [prompt,ratio] of [['замок 16:9','16:9'],['обкладинка індустріал денс','1:1'],['місто 9 на 16','9:16']]){
+    const res=await post(JSON.stringify({prompt}),{AI:{run:async()=>({image:'YWJj'})}});
+    assert.equal((await res.json()).aspectRatio,ratio);
+  }
+});

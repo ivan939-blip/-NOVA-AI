@@ -23,7 +23,7 @@ const NOVA_FOCUS = {
 
 
 /** Recognize explicit image lettering, not incidental words in a scene. */
-export function prepareImageBrief(prompt, { allowTitle = true } = {}) {
+export function prepareImageBrief(prompt, { allowTitle = true, hasReference = false } = {}) {
   let scene = prompt;
   let title = '';
   if (allowTitle) {
@@ -36,19 +36,40 @@ export function prepareImageBrief(prompt, { allowTitle = true } = {}) {
     }
   }
   const style = [];
-  if (/кібер[\s-]*панк|кибер[\s-]*панк|cyber[\s-]*punk/iu.test(scene))
-    style.push('Cyberpunk visual language: futuristic technology, electric neon highlights, rich cyan and magenta contrast, atmospheric depth and detailed environment. Apply to the requested subject without replacing it.');
-  if (/готичн|готик|gothic/iu.test(scene))
-    style.push('Gothic visual language: dramatic chiaroscuro, intricate dark textures, elegant atmospheric lighting.');
+  const cyber = /кібер[\s-]*панк|кибер[\s-]*панк|cyber[\s-]*punk/iu.test(scene);
+  const gothic = /готичн|готик|готівк|gothic/iu.test(scene);
+  const industrial = /індустріал|индустриал|industrial/iu.test(scene);
+  const dance = /денс|данс|dance/iu.test(scene);
+  if (cyber) style.push('Cyberpunk visual language: neon circuitry, futuristic architecture, cyan and magenta accents, metallic textures and atmospheric depth.');
+  if (gothic) style.push('Gothic visual language: black and silver ornament, dramatic chiaroscuro, cathedral-inspired shapes, mysterious dark elegance.');
+  if (industrial) style.push('Industrial music artwork: distressed metal, mechanical textures, rhythmic geometric patterns, dark warehouse atmosphere and powerful electronic energy.');
+  if (dance) style.push('Electronic dance music visual language: dynamic pulses of light, rhythmic abstract geometry and underground club atmosphere.');
+  const ratioMatch = /(?:^|[^\d])(\d{1,2})\s*(?::|[xх×]|на|by)\s*(\d{1,2})(?!\d)/iu.exec(scene);
+  const ratio = ratioMatch ? Number(ratioMatch[1])/Number(ratioMatch[2]) : 0;
+  const square = ratio === 1 || /квадратн|square/iu.test(scene);
+  const landscape = ratio > 1 || /горизонтальн|landscape format/iu.test(scene);
+  const portraitFormat = (ratio > 0 && ratio < 1) || /вертикальн|portrait format/iu.test(scene);
   const poster = Boolean(title) || /постер|плакат|обкладинк|poster|album cover/iu.test(scene);
+  const musicCover = /обкладинк|album cover|music cover|cover art/iu.test(scene) || (poster && (industrial || dance));
+  const aspectRatio = square ? '1:1' : landscape ? '16:9' : portraitFormat ? '9:16' : musicCover ? '1:1' : '9:16';
+  // A style-only brief leaves the subject open. Use the title as creative direction,
+  // not a demand for a random person, weapons or robot. Never replace an explicit subject.
+  const residue = scene.replace(/кібер[\s-]*панк\p{L}*|кибер[\s-]*панк\p{L}*|cyber[\s-]*punk|гот(?:ичн|ик|івк)\p{L}*|gothic|індустріал\p{L}*|индустриал\p{L}*|industrial|денс|данс|dance|\d{1,2}\s*(?::|[xх×]|на|by)\s*\d{1,2}|зроби|створи|намалюй|картинк\p{L}*|зображенн\p{L}*|обкладинк\p{L}*|постер|плакат|album cover|music cover|cover art|poster|create|make|image|picture|style|artwork|стил\p{L}*|квадратн\p{L}*|square/giu,' ')
+    .replace(/(?:^|\s)(?:в|у|та|і|й|з|із|на|in|and|a|an|the|of)(?=\s|$)/giu,' ').replace(/[\s,.;:!?]+/g,'');
+  const openSubject = !hasReference && !residue;
+  let creativeSubject = '';
+  if (openSubject && /dark\s+angel|темн\p{L}*\s+ангел/iu.test(title)) {
+    creativeSubject = 'Central symbolic motif: a mysterious dark angel silhouette with magnificent black feathered wings spread wide, surrounded by gothic industrial ornament and luminous electronic patterns. The visual must communicate dark angel mythology rather than military science fiction. No soldiers, tactical armor, helmets, guns or generic robots.';
+  } else if (openSubject && musicCover) {
+    creativeSubject = 'Abstract cinematic album artwork, a distinctive symbolic focal point with rhythmic electronic patterns and dark industrial textures. No random soldiers, guns, helmets or portraits.';
+  }
+  const framing = aspectRatio === '1:1' ? 'Square 1:1 composition.' : aspectRatio === '16:9' ? 'Horizontal 16:9 composition.' : 'Vertical 9:16 composition, keep important subjects within a centered safe area.';
   return {
     scene: scene || (title ? 'Create an evocative visual for the requested title.' : prompt),
-    title,
+    title, aspectRatio, musicCover, creativeSubject,
     style: style.join(' '),
-    composition: poster
-      ? 'Designed poster or cover artwork, strong focal point, intentional composition and readable visual hierarchy. Keep important subjects within a centered safe area for vertical presentation.'
-      : 'Compose the image around the requested subject and scene. Do not default to a face or close-up unless requested.',
-    lettering: title ? 'Generate artwork only, without lettering, watermarks or logos. The requested exact title will be typeset separately after generation.' : '',
+    composition: (poster ? (musicCover ? 'Professional music album cover artwork, ' : 'Designed poster or cover artwork, ') + 'strong focal point, intentional composition and readable visual hierarchy. ' : 'Compose the image around the requested subject and scene. Do not default to a face or close-up unless requested. ') + framing,
+    lettering: title ? 'Generate artwork only, without lettering, watermarks or logos. The requested exact title will be typeset separately after generation. Leave subtle dark negative space near the lower edge for the title; fill the entire frame with artwork.' : '',
     poster
   };
 }
@@ -117,7 +138,7 @@ export async function onRequestPost({ request, env }) {
   const novaAura = NOVA_AURAS[body.novaAura] ? body.novaAura : 'violet';
   const fullBodyRequested = /(?:повн(?:ий|а|е|ого)\s+зріст|(?:у|в|на)\s+повн(?:ий|ому|ім)\s+зріст|на\s+весь\s+зріст|від\s+голови\s+до\s+(?:ніг|п.?ят)|full[ -]?body|head[ -]?to[ -]?toe|entire\s+(?:body|figure))/iu.test(prompt);
   const novaFocus = fullBodyRequested ? 'fullbody' : Object.hasOwn(NOVA_FOCUS, body.novaFocus) ? body.novaFocus : 'auto';
-  const brief = prepareImageBrief(prompt, { allowTitle: !adultMode });
+  const brief = prepareImageBrief(prompt, { allowTitle: !adultMode, hasReference: Boolean(reference) });
   const focusInstruction = NOVA_FOCUS[novaFocus] || '';
   const preserveFace = body.preserveFace === true;
   const strictPrompt = body.strictPrompt !== false;
@@ -140,7 +161,7 @@ export async function onRequestPost({ request, env }) {
       const humanSubject = /(?:\bwoman\b|\bfemale\b|\blady\b|\bgirl\b|жінк|дівчин|женщин|девушк)/iu.test(prompt);
       const humanSubjectInstruction = humanSubject ? 'SUBJECT IDENTITY LOCK: The requested subject is a living human woman or female character with a normal human face and natural human anatomy. Do not substitute a skeleton, skull, undead, grim reaper, hooded knight, masked warrior, robot, or armored fantasy figure. Do not add a hood, mask, armor, costume, or weapon unless the user explicitly requests it. Preserve the user requested clothing or lack of specified clothing without inventing fantasy outfits.' : '';
       const priorityInstruction = 'The user description is authoritative. Never replace the requested subject or outfit with a superhero, robot, armored figure, mask, helmet, bodysuit or futuristic costume unless explicitly requested. A visual mood is lighting and background, not permission to change the subject. Respect requested full-body framing.';
-      const modelPrompt = [brief.scene, focusInstruction, brief.composition, brief.style, brief.lettering, humanSubjectInstruction, adultInstruction, priorityInstruction, strictPrompt ? STRICT_PROMPT_SUFFIX : '', novaDirection].filter(Boolean).join('\n\n');
+      const modelPrompt = [brief.scene, brief.creativeSubject, focusInstruction, brief.composition, brief.style, brief.lettering, humanSubjectInstruction, adultInstruction, priorityInstruction, strictPrompt ? STRICT_PROMPT_SUFFIX : '', novaDirection].filter(Boolean).join('\n\n');
       // FLUX.1 Schnell's published input schema accepts prompt and steps only.
       // Keep the UI seed as metadata, but do not send unsupported seed to the model.
       result = await env.AI.run('@cf/black-forest-labs/flux-1-schnell', {
@@ -154,6 +175,7 @@ export async function onRequestPost({ request, env }) {
       referenceUsed: Boolean(reference),
       title: brief.title,
       poster: brief.poster,
+      aspectRatio: brief.aspectRatio,
       focusApplied: novaFocus,
       seed,
       seedApplied,
