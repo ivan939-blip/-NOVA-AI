@@ -25,3 +25,20 @@ test('real API routing attempts GPT-OSS then falls back when it is unavailable',
   const res=await onRequestPost({request,env:{AI:{run:async(model,opts)=>{calls.push(model);if(model===REASONING_MODEL)throw Error('Unavailable');assert.equal(opts.temperature,.45);return {response:'Аналіз алгоритму'};}}}});
   assert.deepEqual(calls,[REASONING_MODEL,GENERAL_MODEL]);assert.deepEqual(await res.json(),{answer:'Аналіз алгоритму'});
 });
+
+test('character greetings bypass inference even with streaming requested',async()=>{
+ const request=new Request('https://nova.test/api/chat',{method:'POST',body:JSON.stringify({stream:true,persona:{name:'VEX'},messages:[{role:'user',content:'Привіт'}],personalMemory:['Мене звати Іван']})});
+ const response=await onRequestPost({request,env:{AI:{run:async()=>{throw Error('Unexpected inference');}}}});
+ assert.equal(response.status,200);
+ assert.match((await response.json()).answer,/Іван/);
+});
+test('ordinary chat forwards model streaming output',async()=>{
+ const encoder=new TextEncoder();
+ const request=new Request('https://nova.test/api/chat',{method:'POST',body:JSON.stringify({stream:true,messages:[{role:'user',content:'Розкажи про космос'}]})});
+ const res=await onRequestPost({request,env:{AI:{run:async(model,opts)=>{
+  assert.equal(model,GENERAL_MODEL);assert.equal(opts.stream,true);
+  return new ReadableStream({start(c){c.enqueue(encoder.encode('data: {"response":"Космос"}\n\ndata: [DONE]\n\n'));c.close();}});
+ }}}});
+ assert.match(res.headers.get('Content-Type'),/text\/event-stream/);
+ assert.match(await res.text(),/Космос/);
+});
