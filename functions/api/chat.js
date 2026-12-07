@@ -3,6 +3,7 @@ import { documentPrompt, researchWikipedia, researchPrompt } from '../../src/ass
 import { songPackageRequested, SONG_PACKAGE_INSTRUCTION, parseSongPackage, formatSongPackage } from '../../src/song-package.js';
 
 import { chooseModels, quickGreeting, REASONING_MODEL } from '../../src/assistant-routing.js';
+import { quickMath } from '../../src/quick-math.js';
 import { profilePrompt } from '../../src/personal-profile.js';
 import { characterDescription } from '../../src/character-identity.js';
 
@@ -24,10 +25,6 @@ const json = (body, status = 200) => Response.json(body, {
 });
 
 export async function onRequestPost({ request, env }) {
-  if (!env.AI) return json({
-    error: 'AI-ядро не підключене до Cloudflare Pages.',
-    code: 'AI_BINDING_MISSING'
-  }, 503);
 
   let body;
   try {
@@ -65,6 +62,8 @@ export async function onRequestPost({ request, env }) {
   }
 
   if (!body.attachment && body.research !== true) {
+    const math=quickMath(messages.at(-1).content);
+    if(math!==null)return json({answer:math});
     const name=knownName(body.personalMemory);
     const greeting = quickGreeting(messages);
     if (greeting) return json({answer:name&&/^Привіт/u.test(greeting)?'Привіт, '+name+'! 🖤':persona?.name&&/^Привіт/u.test(greeting)?'Привіт! Я на зв’язку.':greeting});
@@ -75,6 +74,12 @@ export async function onRequestPost({ request, env }) {
     }
     if(name && /^(?:як мене звати|як моє ім[’'ʼ]я|ти пам[’'ʼ]ятаєш моє ім[’'ʼ]я)$/u.test(question)) return json({answer:'Тебе звати '+name+'. Це ім’я ти зберіг у моїй особистій пам’яті.'});
   }
+
+  if (!env.AI) return json({
+    error: 'AI-ядро не підключене до Cloudflare Pages.',
+    code: 'AI_BINDING_MISSING'
+  }, 503);
+
 
   const adultTonePrompt = adultTone ? 'Користувач увімкнув дорослий тон. Можеш уживати ненормативну лексику лише коли це природно для контексту, без приниження, погроз, мови ненависті чи сексуалізації неповнолітніх.' : '';
   const styleMemoryPrompt = styleMemory.length
