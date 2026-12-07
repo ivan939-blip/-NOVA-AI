@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { normalizeMemory, addMemory, memoryCommand, memoryPrompt, recallHistory, suggestMemory, historyPrompt, memoryQuery, nameSuggestion, knownName, saveConfirmedName, automaticMemory, recoverNameCandidate } from '../src/personal-memory.js';
+import { normalizeMemory, addMemory, memoryCommand, memoryPrompt, recallHistory, suggestMemory, historyPrompt, memoryQuery, nameSuggestion, knownName, saveConfirmedName, automaticMemory, recoverNameCandidate, MEMORY_LIMIT, memoryCategory, searchMemory, relevantMemory, exportMemory, importMemory } from '../src/personal-memory.js';
 import { onRequestPost } from '../functions/api/chat.js';
 
 test('memory accepts explicit notes, rejects duplicates and excessive sizes', () => {
@@ -8,8 +8,8 @@ test('memory accepts explicit notes, rejects duplicates and excessive sizes', ()
   assert.equal(addMemory([], 'музика').status, 'added');
   assert.equal(addMemory(['музика'], 'музика').status, 'duplicate');
   assert.equal(addMemory([], 'x'.repeat(241)).status, 'invalid');
-  assert.equal(addMemory(Array.from({length:50}, (_,i)=>String(i)), 'extra').status, 'full');
-  assert.equal(normalizeMemory(Array.from({length:100}, (_,i)=>String(i))).length, 50);
+  assert.equal(addMemory(Array.from({length:MEMORY_LIMIT}, (_,i)=>String(i)), 'extra').status, 'full');
+  assert.equal(normalizeMemory(Array.from({length:300}, (_,i)=>String(i))).length, MEMORY_LIMIT);
 });
 test('only explicit memory command is parsed', () => {
   assert.deepEqual(memoryCommand("Запам’ятай: люблю рок"), {type:'add', value:'люблю рок'});
@@ -114,4 +114,29 @@ test('a saved name personalizes a new conversation including combined greeting a
     assert.equal(res.status,200);
     assert.match((await res.json()).answer,/Олег/);
   }
+});
+
+test('categorizes notes and finds case-insensitive matches',()=>{
+ const notes=['Мене звати Іван','Люблю рок','Працюю над NOVA','Надалі відповідай стисло','Інша нотатка'];
+ assert.deepEqual(notes.map(memoryCategory),['identity','preferences','projects','style','other']);
+ assert.deepEqual(searchMemory(notes,'nova','projects'),['Працюю над NOVA']);
+ assert.deepEqual(searchMemory(notes,'','identity'),['Мене звати Іван']);
+});
+test('selects relevant memory while preserving identity and excluding credentials',()=>{
+ const notes=['Мене звати Іван','Люблю рок','Працюю над NOVA','Надалі відповідай стисло','Мій пароль 123','Люблю джаз'];
+ assert.deepEqual(relevantMemory(notes,'Продовжимо NOVA'),['Мене звати Іван','Працюю над NOVA','Надалі відповідай стисло']);
+ assert.ok(relevantMemory(notes,'Що я люблю?').includes('Люблю рок'));
+ assert.ok(!relevantMemory(notes,'Що ти знаєш про мене?').some(n=>n.includes('123')));
+ assert.ok(relevantMemory(Array.from({length:100},(_,i)=>'Нотатка '+i),'Що ти знаєш про мене?').length<=24);
+});
+test('backup round trip merges notes without overwriting current identity or opposite preference',()=>{
+ const original=['Мене звати Іван','Люблю рок'];
+ const backup=exportMemory(['Мене звати Петро','Не люблю рок','Люблю джаз','Мій пароль 123','Люблю рок']);
+ const result=importMemory(original,backup);
+ assert.deepEqual(result.notes,[...original,'Люблю джаз']);
+ assert.equal(result.added,1);
+ assert.equal(result.skipped,3);
+ assert.doesNotMatch(backup,/123/);
+ assert.throws(()=>importMemory(original,'bad JSON'));
+ assert.deepEqual(original,['Мене звати Іван','Люблю рок']);
 });
