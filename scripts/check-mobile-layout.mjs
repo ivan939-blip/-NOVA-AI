@@ -396,6 +396,18 @@ try {
     await page.locator('.work-plan').filter({hasText:'Порівняння готове.'}).waitFor();
     assert.equal(workPayload.attachment,undefined);
     assert.doesNotMatch(workPayload.messages[0].content,/First fact|Second fact/);
+
+    const previousPayload=workPayload;
+    await page.locator('details').filter({has:page.getByText('Локальні інструменти (без AI)',{exact:true})}).locator('summary').click();
+    await page.locator('#work-search').fill('fact');
+    await page.locator('[data-local-work="search"]').click();
+    await page.locator('.work-plan').filter({hasText:'Збігів у прочитаному тексті: 2'}).waitFor();
+    assert.equal(workPayload,previousPayload,'Local search must not call AI');
+    await page.locator('details').filter({has:page.getByText('Локальні інструменти (без AI)',{exact:true})}).locator('summary').click();
+    await page.locator('[data-local-work="combine"]').click();
+    await page.locator('.work-plan').filter({hasText:'First fact'}).waitFor();
+    assert.match(await page.locator('.work-plan').innerText(),/Second fact/);
+    assert.equal(workPayload,previousPayload);
     await context.close();
   }
 } finally {
