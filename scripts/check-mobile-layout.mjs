@@ -233,6 +233,23 @@ try {
     await page.locator('.message.nova .nova-answer-content').filter({hasText:'Резервна відповідь.'}).waitFor();
     assert.deepEqual(requests.map(r=>r.stream),[true,false]);
     assert.equal(await page.locator('.message.nova').count(),replies+1,'Retry must not create a duplicate reply');
+
+    let visionPayload;
+    await page.route('**/api/vision',route=>{
+      visionPayload=route.request().postDataJSON();
+      return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({answer:'Фіолетовий квадрат.'})});
+    });
+    await page.locator('#nova-chat-toolbox > summary').click();
+    await page.locator('#nova-chat-file').setInputFiles({name:'test.png',mimeType:'image/png',buffer:Buffer.from(png,'base64')});
+    await page.locator('#nova-chat-photo-preview').waitFor({state:'visible'});
+    assert.match(await page.locator('#nova-chat-photo-preview').getAttribute('src'),/^data:image\/jpeg;base64,/);
+    assert.equal(visionPayload,undefined,'Selecting a photo must not transmit it');
+    await page.locator('#chat-input').fill('Що на фото?');
+    await page.locator('.nova-chat-send').click();
+    await page.locator('.message.nova .nova-answer-content').filter({hasText:'Фіолетовий квадрат.'}).waitFor();
+    assert.equal(visionPayload.question,'Що на фото?');
+    assert.deepEqual(Object.keys(visionPayload).sort(),['image','question']);
+    assert.equal(requests.length,2,'Photo must not go to ordinary text model');
     await context.close();
   }
 } finally {
