@@ -212,10 +212,27 @@ try {
     await page.waitForFunction(()=>window.__voiceTest.spoken===1);
     await page.evaluate(()=>window.dispatchEvent(new CustomEvent('nova-native-voice',{detail:{type:'speech-end'}})));
     await page.waitForFunction(()=>window.__voiceTest.listens===2);
-    await page.locator('.app-shell > nav').getByRole('button',{name:'Головна',exact:true}).click();
+    // Interrupt a pending voice response before the model returns.
+    await page.locator('#chat-voice-mode').click();
+    let releaseVoice;
+    const heldVoice=new Promise(resolve=>{releaseVoice=resolve;});
+    await page.route('**/api/chat',async route=>{
+      await heldVoice;
+      await route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({answer:'Запізніла відповідь, яку не можна озвучити.'})}).catch(()=>{});
+    },{times:1});
+    const pendingVoice=page.waitForRequest(request=>request.url().includes('/api/chat')&&request.method()==='POST');
+    await page.evaluate(()=>window.dispatchEvent(new CustomEvent('nova-native-voice',{detail:{type:'recognition-result',value:'Розкажи про далекі галактики'}})));
+    await pendingVoice;
+    await page.locator('#voice-room-start').filter({hasText:'Перебити'}).click();
+    try{await page.waitForFunction(()=>window.__voiceTest.listens===3);}
+    finally{releaseVoice();}
+    assert.equal(await page.evaluate(()=>window.__voiceTest.spoken),1,'Interrupted answer must not be spoken');
+    assert.doesNotMatch(await page.locator('.voice-room-transcript').innerText(),/Запізніла відповідь, яку не можна озвучити/);
+
+    await page.locator('.app-shell > nav button[data-go="home"]').filter({has:page.locator('small').filter({hasText:/^Головна$/})}).click();
     assert.ok(await page.evaluate(()=>window.__voiceTest.stops>0),'Leaving chat stops microphone');
     await page.evaluate(()=>window.dispatchEvent(new CustomEvent('nova-native-voice',{detail:{type:'recognition-result',value:'Запізніла фраза'}})));
-    assert.equal(await page.evaluate(()=>window.__voiceTest.listens),2);
+    assert.equal(await page.evaluate(()=>window.__voiceTest.listens),3);
 
     await page.locator('.nova-assistant-tile[data-go="chat"]').click();
     const requests=[];
