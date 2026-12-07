@@ -1,0 +1,6 @@
+import test from 'node:test';import assert from 'node:assert/strict';
+import {createGalleryBackup,readGalleryBackup} from '../src/gallery-backup.js';
+const rec={id:'photo-1',text:'Троянди',model:'NOVA',createdAt:123,favorite:true,blob:new Blob([new Uint8Array([1,2,3])],{type:'image/png'})};
+test('backup roundtrip keeps bytes and metadata',async()=>{const json=await createGalleryBackup([rec]);const [r]=await readGalleryBackup(new Blob([json]));assert.equal(r.id,rec.id);assert.equal(r.text,rec.text);assert.equal(r.createdAt,123);assert.equal(r.favorite,true);assert.deepEqual(new Uint8Array(await r.blob.arrayBuffer()),new Uint8Array([1,2,3]));});
+test('invalid version, duplicate IDs and malformed image encoding are rejected',async()=>{const data=JSON.parse(await createGalleryBackup([rec]));for(const invalid of [{...data,version:2},{...data,items:[data.items[0],data.items[0]]},{...data,items:[{...data.items[0],data:'!'}]}])await assert.rejects(readGalleryBackup(new Blob([JSON.stringify(invalid)])));});
+test('validation errors stop restore before any records are returned',async()=>{const json=await createGalleryBackup([rec]);await assert.rejects(readGalleryBackup(new Blob([json]),{validateImage:async()=>{throw Error('bad image');}}),/bad image/);});

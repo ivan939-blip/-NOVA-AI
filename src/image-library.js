@@ -28,7 +28,15 @@ async function run(mode,action){
 export const imageLibrary={
  list:()=>run('readonly',s=>s.getAll()),
  put:record=>run('readwrite',s=>s.put(record)),
- remove:id=>run('readwrite',s=>s.delete(id))
+ remove:id=>run('readwrite',s=>s.delete(id)),
+ async restore(records){
+  const db=await openDatabase();
+  try{return await new Promise((resolve,reject)=>{
+   const tx=db.transaction('images','readwrite'),store=tx.objectStore('images');let added=0;
+   tx.oncomplete=()=>resolve({added,skipped:records.length-added});tx.onerror=tx.onabort=()=>reject(tx.error||Error('Відновлення скасовано.'));
+   const request=store.getAllKeys();request.onsuccess=()=>{const existing=new Set(request.result);for(const record of records)if(!existing.has(record.id)){store.add(record);existing.add(record.id);added++;}};
+  });}finally{db.close();}
+ }
 };
 
 export function filterImageRecords(records,{query='',favorites=false,sort='newest',format='all'}={}){
