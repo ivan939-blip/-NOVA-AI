@@ -2,7 +2,7 @@ import {pdfFixture} from './pdf-fixture.mjs';
 import {docxFixture} from './docx-fixture.mjs';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { mkdir } from 'node:fs/promises';
+import { mkdir, readFile } from 'node:fs/promises';
 import { chromium } from 'playwright';
 
 const url = 'http://127.0.0.1:4173';
@@ -164,6 +164,35 @@ try {
       await galleryPage.locator('#gallery-import').setInputFiles({name:'restored.png',mimeType:'image/png',buffer:Buffer.from(mockImage.split(',')[1],'base64')});
       await galleryPage.locator('[data-gallery-download]').nth(1).waitFor();
       assert.match(await galleryPage.locator('.library').innerText(),/restored.png/);
+      // Test real browser gallery filtering, persistent favorites, export and restore.
+      const importedCard=galleryPage.locator('.saved').filter({hasText:'restored.png'});
+      await importedCard.locator('[data-gallery-favorite]').click();
+      await importedCard.locator('[data-gallery-favorite][aria-pressed="true"]').waitFor();
+      await galleryPage.reload({waitUntil:'domcontentloaded'});
+      await galleryPage.locator('.nova-assistant-tile[data-go="library"]').click();
+      await galleryPage.locator('[data-gallery-favorite][aria-pressed="true"]').waitFor();
+      await galleryPage.locator('#gallery-favorites').click();
+      assert.equal(await galleryPage.locator('[data-gallery-download]').count(),1);
+      await galleryPage.locator('#gallery-search').fill('restored.png');
+      await galleryPage.locator('#gallery-search-form').getByRole('button',{name:'Знайти'}).click();
+      assert.equal(await galleryPage.locator('[data-gallery-download]').count(),1);
+      const downloadPromise=galleryPage.waitForEvent('download');
+      await galleryPage.locator('#gallery-backup').click();
+      const download=await downloadPromise;
+      const backup=JSON.parse(await readFile(await download.path(),'utf8'));
+      assert.equal(backup.format,'nova-image-library');
+      assert.equal(backup.items.length,1);
+      assert.equal(backup.items[0].favorite,true);
+      assert.equal(backup.items[0].text,'restored.png');
+      const restored={...backup.items[0],id:'restore-e2e-copy',text:'restored-copy.png'};
+      backup.items.push(restored);
+      galleryPage.once('dialog',d=>d.accept());
+      await galleryPage.locator('#gallery-restore').setInputFiles({name:'NOVA-Library.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(backup))});
+      await galleryPage.getByText('Відновлено: 1 · уже існують: 1.',{exact:true}).waitFor();
+      await galleryPage.locator('#gallery-clear-search').click();
+      await galleryPage.locator('#gallery-favorites').click();
+      assert.equal(await galleryPage.locator('[data-gallery-download]').count(),3);
+      assert.match(await galleryPage.locator('.library').innerText(),/restored-copy.png/);
       await galleryPage.close();
       // Editing the previous image only attaches a local reference; no request until confirmed.
       await page.locator('#edit-generated-image').click();
