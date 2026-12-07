@@ -48,11 +48,14 @@ try {
     await page.route('**/api/chat', route => route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({answer:'Тестова відповідь NOVA.'})}));
     await page.locator('.nova-assistant-tile[data-go="chat"]').click();
     await page.locator('.nova-refined-chat').waitFor();
-    assert.equal(await page.locator('#nova-chat-toolbox').evaluate(e=>e.open),false,'Tools should be closed by default');
-    await page.locator('#nova-chat-toolbox > summary').click();
+    const openTools=async()=>{if(!(await page.locator('#nova-chat-toolbox').evaluate(el=>el.open)))await page.locator('#nova-chat-settings').click();};
+    const closeTools=async()=>{if(await page.locator('#nova-chat-toolbox').evaluate(el=>el.open))await page.locator('#nova-close-chat-settings').click();};
+    assert.equal(await page.locator('#nova-chat-toolbox').evaluate(e=>e.open),false,'Settings should be closed by default');
+    assert.equal(await page.locator('.nova-chat-dock #nova-chat-toolbox').count(),0,'Tools must not occupy the composer');
+    await openTools();
     assert.ok(await page.locator('#nova-research').isVisible(),'Research toggle must remain available');
     assert.ok(await page.locator('#nova-chat-memory-slot .personal-memory-panel').isVisible(),'Memory controls must remain available');
-    await page.locator('#nova-chat-toolbox > summary').click();
+    await closeTools();
     await page.locator('#chat-input').fill('Привіт, NOVA');
     await page.locator('#chat-form button[type="submit"], #chat-form .nova-chat-send').click();
     await page.locator('.message.nova .message-body p').filter({hasText:'Тестова відповідь NOVA.'}).waitFor();
@@ -70,27 +73,36 @@ try {
     assert.ok(await page.locator('#nova-chat-history').isVisible(),'Chat history must be accessible');
     await page.locator('#nova-chat-history-toggle').click();
 
-    await page.locator('#nova-chat-settings').click();
+    await openTools();
+    await page.locator('#nova-open-chat-theme').click();
     const themeDialog=page.locator('#nova-theme-dialog');
     await themeDialog.waitFor();
     await themeDialog.locator('[data-preset="neon"]').click();
     await themeDialog.locator('[data-save]').click();
+    await themeDialog.waitFor({state:'detached'});
+    await closeTools();
     assert.equal(await page.locator('.nova-refined-chat .nova-message-stage').getAttribute('data-theme'),'neon');
     await page.locator('.app-shell > nav').getByRole('button',{name:'Головна',exact:true}).click();
     assert.equal(await page.locator('.nova-chat-wallpaper').count(),0,'Chat wallpaper must never appear on home');
     await page.locator('.nova-assistant-tile[data-go="chat"]').click();
     assert.equal(await page.locator('.nova-refined-chat .nova-message-stage').getAttribute('data-theme'),'neon','Theme must survive re-render');
-    await page.locator('#nova-chat-settings').click();
+    await openTools();
+    await page.locator('#nova-open-chat-theme').click();
 
     const png=await page.evaluate(()=>{const canvas=document.createElement('canvas');canvas.width=16;canvas.height=16;const ctx=canvas.getContext('2d');ctx.fillStyle='#5b307d';ctx.fillRect(0,0,16,16);return canvas.toDataURL('image/png').split(',')[1];});
     await themeDialog.locator('input[type=file]').setInputFiles({name:'wallpaper.png',mimeType:'image/png',buffer:Buffer.from(png,'base64')});
     await themeDialog.locator('[data-preset="custom"][aria-pressed="true"]').waitFor();
     await themeDialog.locator('[data-save]').click();
+    await themeDialog.waitFor({state:'detached'});
+    await closeTools();
     assert.equal(await page.locator('.nova-refined-chat .nova-message-stage').getAttribute('data-theme'),'custom');
     assert.match(await page.locator('.nova-refined-chat .nova-chat-wallpaper').evaluate(e=>e.style.backgroundImage),/data:image\/jpeg;base64,/);
-    await page.locator('#nova-chat-settings').click();
+    await openTools();
+    await page.locator('#nova-open-chat-theme').click();
     await themeDialog.locator('[data-reset]').click();
     await themeDialog.locator('[data-save]').click();
+    await themeDialog.waitFor({state:'detached'});
+    await closeTools();
     assert.equal(await page.locator('.nova-refined-chat .nova-message-stage').getAttribute('data-theme'),'gothic');
     await page.screenshot({path:'layout-checks/chat-'+width+'x'+height+'.png',fullPage:true});
     console.log('chat '+width+'x'+height,JSON.stringify(chatLayout));
@@ -104,11 +116,11 @@ try {
     await page.locator('#nova-chat-new').click();
     assert.ok((await page.evaluate(()=>JSON.parse(localStorage.getItem('nova-personal-memory')||'[]'))).includes('Мене звати Іван'),'Name survives new chat');
 
-    await page.locator('#nova-chat-toolbox > summary').click();
+    await openTools();
     await page.locator('.personal-memory-panel > summary').click();
     await page.locator('#memory-auto').check();
     assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('nova-auto-memory'))),true);
-    await page.locator('#nova-chat-toolbox > summary').click();
+    await closeTools();
     await page.locator('#chat-input').fill('Я люблю рок');
     await page.locator('.nova-chat-send').click();
     await page.locator('.message.nova').filter({hasText:'Збережено в особистій пам’яті'}).waitFor();
@@ -116,7 +128,7 @@ try {
     await page.locator('#nova-chat-new').click();
     assert.ok((await page.evaluate(()=>JSON.parse(localStorage.getItem('nova-personal-memory')||'[]'))).includes('Я люблю рок'));
 
-    await page.locator('#nova-chat-toolbox > summary').click();
+    await openTools();
     await page.locator('.personal-memory-panel > summary').click();
     await page.locator('#nova-personal-profile > summary').click();
     await page.locator('[data-profile-option="humor"]').selectOption('witty');
@@ -128,6 +140,7 @@ try {
     assert.equal(profile.humor,'witty');
     assert.equal(profile.projects[0].name,'NOVA');
     assert.equal(profile.activeProject,profile.projects[0].id);
+    await closeTools();
     await page.locator('#nova-chat-new').click();
     assert.deepEqual(await page.evaluate(()=>JSON.parse(localStorage.getItem('nova-personal-profile-v1'))),profile);
     const requestPromise=page.waitForRequest(r=>r.url().endsWith('/api/chat')&&r.method()==='POST');
@@ -179,10 +192,10 @@ try {
     await page.evaluate(()=>{
       window.Worker=class {postMessage(){this.onmessage?.({data:{type:'status',message:'Озвучую VEX: 1 / 1'}});}terminate(){}};
     });
-    await page.locator('#nova-chat-toolbox > summary').click();
+    await openTools();
     await page.locator('.nova-chat-voice-settings > summary').click();
     await page.locator('#nova-vex-local-voice').check();
-    await page.locator('#nova-chat-toolbox > summary').click();
+    await closeTools();
     await page.locator('[data-speak-index]').last().click();
     await page.locator('#nova-vex-stop').waitFor({state:'visible'});
     assert.equal(await page.locator('#nova-voice-feedback').textContent(),'Готую звук…');
@@ -204,9 +217,10 @@ try {
         speak(){window.__voiceTest.spoken++;}
       };
     });
-    await page.locator('#nova-chat-toolbox > summary').click();
+    await openTools();
     await page.locator('.nova-chat-voice-settings > summary').click();
     await page.locator('#voice-conversation').click();
+    await closeTools();
     await page.waitForFunction(()=>window.__voiceTest.listens===1);
     await page.evaluate(()=>window.dispatchEvent(new CustomEvent('nova-native-voice',{detail:{type:'recognition-result',value:'Перевірка голосового діалогу'}})));
     await page.waitForFunction(()=>window.__voiceTest.spoken===1);
@@ -258,11 +272,13 @@ try {
       visionPayload=route.request().postDataJSON();
       return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({answer:'Фіолетовий квадрат.'})});
     });
-    await page.locator('#nova-chat-toolbox > summary').click();
+    await openTools();
     await page.locator('#nova-chat-file').setInputFiles({name:'test.png',mimeType:'image/png',buffer:Buffer.from(png,'base64')});
     await page.locator('#nova-chat-photo-preview').waitFor({state:'visible'});
     assert.match(await page.locator('#nova-chat-photo-preview').getAttribute('src'),/^data:image\/jpeg;base64,/);
     assert.equal(visionPayload,undefined,'Selecting a photo must not transmit it');
+    await closeTools();
+    assert.match(await page.locator('#nova-tool-indicator').innerText(),/test\.png/);
     await page.locator('#chat-input').fill('Що на фото?');
     await page.locator('.nova-chat-send').click();
     await page.locator('.message.nova .nova-answer-content').filter({hasText:'Фіолетовий квадрат.'}).waitFor();
@@ -270,16 +286,19 @@ try {
     assert.deepEqual(Object.keys(visionPayload).sort(),['image','question']);
 
     await page.route('**/api/vision',route=>route.abort('failed'),{times:1});
-    await page.locator('#nova-chat-toolbox > summary').click();
+    await openTools();
     await page.locator('#nova-chat-file').setInputFiles({name:'retry.png',mimeType:'image/png',buffer:Buffer.from(png,'base64')});
     await page.locator('#nova-chat-photo-preview').waitFor({state:'visible'});
+    await closeTools();
     await page.locator('#chat-input').fill('Повтори аналіз');
     await page.locator('.nova-chat-send').click();
     await page.locator('.message.nova').last().getByText(/VISION_REQUEST_FAILED/).waitFor();
     assert.match(await page.locator('.message.nova').last().innerText(),/api\/vision/);
+    await openTools();
     await page.locator('#nova-chat-photo-preview').waitFor({state:'visible'});
     assert.match(await page.locator('#nova-chat-attachment').innerText(),/retry\.png/);
     const failedPhoto=await page.locator('#nova-chat-photo-preview').getAttribute('src');
+    await closeTools();
     await page.locator('#chat-input').fill('Повтори аналіз фото');
     await page.locator('.nova-chat-send').click();
     await page.waitForFunction(()=>!document.querySelector('.nova-chat-send')?.disabled);
@@ -290,10 +309,11 @@ try {
 
     assert.equal(requests.length,2,'Photo must not go to ordinary text model');
 
-    if(!(await page.locator('#nova-chat-toolbox').evaluate(el=>el.open)))await page.locator('#nova-chat-toolbox > summary').click();
+    await openTools();
     await page.locator('#nova-chat-file').setInputFiles({name:'test.docx',mimeType:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',buffer:docxFixture()});
     await page.locator('#nova-chat-attachment').filter({hasText:'Файл: test.docx'}).waitFor();
     assert.equal(requests.length,2,'Selecting Word must not send text until requested');
+    await closeTools();
     await page.locator('#chat-input').fill('Підсумуй документ');
     await page.locator('.nova-chat-send').click();
     await page.waitForFunction(()=>!document.querySelector('.nova-chat-send')?.disabled);
@@ -302,10 +322,11 @@ try {
     assert.equal(requests.at(-1).attachment.truncated,false);
 
     const beforePdf=requests.length;
-    await page.locator('#nova-chat-toolbox > summary').click();
+    await openTools();
     await page.locator('#nova-chat-file').setInputFiles({name:'test.pdf',mimeType:'application/pdf',buffer:pdfFixture()});
     await page.locator('#nova-chat-attachment').filter({hasText:'прочитано 2 із 2 сторінок'}).waitFor({timeout:60000});
     assert.equal(requests.length,beforePdf,'Selecting PDF must not send document contents');
+    await closeTools();
     await page.locator('#chat-input').fill('Яка сума в PDF?');
     await page.locator('.nova-chat-send').click();
     await page.waitForFunction(()=>!document.querySelector('.nova-chat-send')?.disabled);
@@ -317,11 +338,11 @@ try {
     assert.equal(attachment.truncated,false);
 
     const beforeStyle=requests.length;
-    await page.locator('#nova-chat-toolbox > summary').click();
+    await openTools();
     await page.locator('#nova-chat-memory-slot .personal-memory-panel > summary').click();
     await page.locator('#nova-personal-profile > summary').click();
     await page.locator('#nova-auto-style').check();
-    await page.locator('#nova-chat-toolbox > summary').click();
+    await closeTools();
     await page.locator('#chat-input').fill('Надалі відповідай стисло');
     await page.locator('.nova-chat-send').click();
     await page.locator('.message.nova .nova-answer-content').filter({hasText:'Збережено побажання щодо стилю'}).waitFor();
@@ -333,7 +354,7 @@ try {
     assert.equal(requests.at(-1).personalProfile.autoStyle,true);
     assert.equal(requests.at(-1).personalProfile.learnedStyle.detail,'short');
 
-    await page.locator('#nova-chat-toolbox > summary').click();
+    await openTools();
     await page.locator('#nova-chat-memory-slot .personal-memory-panel > summary').click();
     await page.locator('#memory-input').fill('Працюю над NOVA Memory');
     await page.locator('#memory-form button[type="submit"]').click();
@@ -352,6 +373,7 @@ try {
     await page.locator('#memory-status').filter({hasText:'Додано: 1'}).waitFor();
     assert.match(await page.locator('#memory-items').innerText(),/Люблю джаз/);
     assert.doesNotMatch(await page.locator('#memory-items').innerText(),/Мене звати Петро/);
+    await closeTools();
     await page.locator('#nova-chat-new').click();
     await page.locator('#chat-input').fill('Продовжимо NOVA Memory');
     await page.locator('.nova-chat-send').click();
@@ -359,8 +381,9 @@ try {
     assert.ok(requests.at(-1).personalMemory.includes('Працюю над NOVA Memory'));
     assert.ok(!requests.at(-1).personalMemory.includes('Люблю джаз'),'Unrelated preferences not sent');
 
-    await page.locator('#nova-chat-toolbox > summary').click();
+    await openTools();
     await page.locator('#nova-research').check();
+    await closeTools();
     await page.route('**/api/chat',async route=>{
       const request=route.request().postDataJSON();
       assert.equal(request.research,true);
