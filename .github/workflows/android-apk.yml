@@ -57,15 +57,17 @@ jobs:
           from pathlib import Path
           from PIL import Image, ImageOps, ImageDraw
           res = Path("android/app/src/main/res")
-          with Image.open("native-android/nova-launcher-art.jpg") as source:
+          with Image.open("public/characters/nova.jpg") as source:
               art = ImageOps.exif_transpose(source).convert("RGB")
-          # Crop the approved NOVA portrait, leaving the poster text outside.
-          w, h = art.size
-          if min(w, h) < 256:
-              raise ValueError("NOVA launcher source is too small")
-          side = int(min(w, h) * 0.50)
-          left = int(w * 0.10)
-          portrait = art.crop((left, 0, left + side, side))
+          # Frame the face and halo from the approved character poster.
+          if art.width < 432 or art.height < art.width:
+              raise ValueError("Expected the portrait-oriented NOVA poster")
+          scale = art.width / 432
+          crop = tuple(round(coordinate * scale) for coordinate in (73, -49, 367, 245))
+          foreground = art.crop(crop).resize((432, 432), Image.Resampling.LANCZOS)
+          # The adaptive icon displays the central 72 dp of its 108 dp layer.
+          portrait = foreground.crop((72, 72, 360, 360))
+
           def legacy_icon(size, circular=False):
               out = portrait.resize((size * 4, size * 4), Image.Resampling.LANCZOS).convert("RGBA")
               mask = Image.new("L", out.size, 0)
@@ -87,7 +89,7 @@ jobs:
                   legacy_icon(size, circular).save(folder / (name + ".png"))
           drawable = res / "drawable-nodpi"
           drawable.mkdir(parents=True, exist_ok=True)
-          portrait.resize((432, 432), Image.Resampling.LANCZOS).save(drawable / "nova_launcher_foreground.png")
+          foreground.save(drawable / "nova_launcher_foreground.png")
           adaptive = res / "mipmap-anydpi-v26"
           adaptive.mkdir(parents=True, exist_ok=True)
           xml = ('<?xml version="1.0" encoding="utf-8"?>\n'
