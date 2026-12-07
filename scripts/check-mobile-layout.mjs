@@ -368,6 +368,34 @@ try {
       finally{await task.destroy();}
     });
     assert.match(pdfResult,/Українська мова: ї, є, ґ, і\./);
+
+    await page.locator('.app-shell > nav').getByRole('button',{name:'Головна',exact:true}).click();
+    await page.locator('.nova-assistant-tile[data-go="work"]').click();
+    await page.locator('#work-task').fill('Порівняй два документи');
+    await page.locator('#work-files').setInputFiles([
+      {name:'one.txt',mimeType:'text/plain',buffer:Buffer.from('First fact')},
+      {name:'two.txt',mimeType:'text/plain',buffer:Buffer.from('Second fact')}
+    ]);
+    assert.equal(await page.locator('#work-task').inputValue(),'Порівняй два документи');
+    let workPayload;
+    await page.route('**/api/chat',route=>{
+      workPayload=route.request().postDataJSON();
+      return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({answer:'Порівняння готове.'})});
+    });
+    page.once('dialog',d=>d.accept());
+    await page.locator('#execute-work-task').click();
+    await page.locator('.work-plan').filter({hasText:'Порівняння готове.'}).waitFor();
+    assert.equal(workPayload.stream,false);
+    assert.match(workPayload.attachment.text,/First fact/);
+    assert.match(workPayload.attachment.text,/Second fact/);
+    assert.match(await page.locator('#work-status').innerText(),/Оригінальні файли не змінено/);
+    const workDownload=page.waitForEvent('download');
+    await page.locator('[data-work-export="docx"]').click();
+    assert.match((await workDownload).suggestedFilename(),/^NOVA-\d+\.docx$/);
+    await page.locator('#create-work-plan').click();
+    await page.locator('.work-plan').filter({hasText:'Порівняння готове.'}).waitFor();
+    assert.equal(workPayload.attachment,undefined);
+    assert.doesNotMatch(workPayload.messages[0].content,/First fact|Second fact/);
     await context.close();
   }
 } finally {
