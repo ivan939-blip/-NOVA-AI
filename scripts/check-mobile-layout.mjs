@@ -75,11 +75,25 @@ try {
       assert.equal(imageRequests.length,0,'Puter must not call Cloudflare');
       assert.ok(await page.locator('.download-image').isVisible());
       assert.ok(await page.locator('#save-image-concept').isVisible());
+      // Editing the previous image only attaches a local reference; no request until confirmed.
+      await page.locator('#edit-generated-image').click();
+      await page.locator('.reference-preview').waitFor();
+      assert.equal(await page.evaluate(()=>window.__puterTest.calls.length),1);
+      await page.locator('#image-prompt').fill('Заміни фон на троянди');
+      page.once('dialog',d=>d.accept());
+      await page.locator('#generate-image').click();
+      await page.locator('.generated-image img').waitFor();
+      const edit=await page.evaluate(()=>window.__puterTest.calls.at(-1));
+      assert.match(edit.prompt,/Заміни фон на троянди/);
+      assert.match(edit.options.input_images[0],/^data:image\/jpeg;base64,/);
+      assert.deepEqual(edit.options.ratio,{w:1,h:1});
+      assert.equal(imageRequests.length,0);
+      await page.locator('#clear-image-reference').click();
       await page.evaluate(()=>{window.__puterTest.remaining=0;});
       await page.locator('#image-prompt').fill('Гірський пейзаж на світанку');
       await page.locator('#generate-image').click();
       await page.locator('#generate-cloud-image').waitFor();
-      assert.equal(await page.evaluate(()=>window.__puterTest.calls.length),1,'Exhausted quota must not send another request');
+      assert.equal(await page.evaluate(()=>window.__puterTest.calls.length),2,'Exhausted quota must not send another request');
       assert.equal(imageRequests.length,0,'Fallback must require a separate click');
       await page.locator('#generate-cloud-image').click();
       await page.locator('.generated-image img').waitFor();
