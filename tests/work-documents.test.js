@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {prepareWorkDocuments,makeWorkPrompt,parseWorkReply,workInventory} from '../src/work-documents.js';
+import {prepareWorkDocuments,makeWorkPrompt,parseWorkReply,workInventory,localWork} from '../src/work-documents.js';
 const file=(name,text)=>new File([text],name);
 test('work analysis reads multiple selected files and labels sources',async()=>{
  const r=await prepareWorkDocuments([file('one.txt','First fact'),file('two.txt','Second fact')]);
@@ -27,4 +27,25 @@ test('work plan receives metadata only and distinguishes result from real extern
  assert.match(makeWorkPrompt('Порівняй',[f],'execute',true),/Виконай саме текстову частину/);
  assert.deepEqual(parseWorkReply({answer:'  Готовий текст ',truncated:true}),{text:'Готовий текст',truncated:true});
  assert.throws(()=>parseWorkReply({answer:''}));
+});
+
+test('local search counts literal case-insensitive matches without AI',async()=>{
+ const r=await localWork([file('one.txt','NOVA nova\nІнше'),file('two.txt','Nova is here')],'search','nova');
+ assert.match(r.text,/Збігів у прочитаному тексті: 3/);
+ assert.match(r.text,/one\.txt/);assert.match(r.text,/two\.txt/);
+ const literal=await localWork([file('one.txt','a.*b aXYZb')],'search','.*');
+ assert.match(literal.text,/Збігів у прочитаному тексті: 1/);
+ await assert.rejects(localWork([file('one.txt','x')],'search',''));
+});
+test('local merge uses larger bounded context and reports incomplete files',async()=>{
+ const r=await localWork([file('one.txt','a'.repeat(12000)+'TAIL'),file('two.txt','Second')],'combine');
+ assert.match(r.text,/TAIL/);assert.match(r.text,/Second/);
+ assert.equal(r.partial,false);
+ const partial=await localWork([file('one.txt','x'),file('bad.exe','unknown')],'combine');
+ assert.equal(partial.partial,true);assert.match(partial.text,/не охоплює весь/);
+});
+test('local inventory never reads document content',async()=>{
+ const r=await localWork([{name:'one.txt',size:123,type:'text/plain',text:()=>assert.fail('must not read')}],'report');
+ assert.match(r.text,/\| one.txt \| text\/plain \| 123 \|/);
+ assert.match(r.text,/Вміст не прочитано/);
 });
