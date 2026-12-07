@@ -321,6 +321,20 @@ try {
     await page.locator('.message.nova .nova-answer-content').filter({hasText:'Резервна відповідь.'}).waitFor();
     assert.ok(requests.at(-1).personalMemory.includes('Працюю над NOVA Memory'));
     assert.ok(!requests.at(-1).personalMemory.includes('Люблю джаз'),'Unrelated preferences not sent');
+
+    await page.locator('#nova-chat-toolbox > summary').click();
+    await page.locator('#nova-research').check();
+    await page.route('**/api/chat',async route=>{
+      const request=route.request().postDataJSON();
+      assert.equal(request.research,true);
+      await route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({answer:'Знайдено заголовок новини [1].',sources:[{title:'Тестова новина',url:'https://example.com/news',provider:'GDELT',date:'2026-12-06',dateKind:'indexed'},{title:'Unsafe link',url:'javascript:alert(1)'}]})});
+    });
+    await page.locator('#chat-input').fill('Новини: Київ');
+    await page.locator('.nova-chat-send').click();
+    await page.locator('.nova-sources').last().waitFor();
+    assert.equal(await page.locator('.nova-sources a').last().getAttribute('href'),'https://example.com/news');
+    assert.match(await page.locator('.nova-sources').last().innerText(),/Індексація: 2026-12-06/);
+    assert.doesNotMatch(await page.locator('.nova-sources').last().innerText(),/Unsafe link/);
     await context.close();
   }
 } finally {
