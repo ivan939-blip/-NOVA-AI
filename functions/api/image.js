@@ -175,10 +175,14 @@ async function outputDataUrl(result) {
   return 'data:' + imageMime(data) + ';base64,' + btoa(binary);
 }
 function decodeReference(value) {
-  const match = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/.exec(value || '');
-  if (!match) return null;
-  const binary = atob(match[2]); if (binary.length > MAX_REFERENCE_BYTES) throw new Error('REFERENCE_TOO_LARGE');
-  const bytes = new Uint8Array(binary.length); for (let i=0;i<binary.length;i++) bytes[i]=binary.charCodeAt(i);
+  if (typeof value !== 'string') return null;
+  const match = /^data:(image\/(?:jpeg|png|webp));base64,((?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?)$/.exec(value);
+  if (!match || !match[2]) return null;
+  let binary;
+  try { binary = atob(match[2]); } catch { return null; }
+  if (binary.length > MAX_REFERENCE_BYTES) throw new Error('REFERENCE_TOO_LARGE');
+  const bytes = Uint8Array.from(binary, c => c.charCodeAt(0));
+  try { if (imageMime(bytes) !== match[1]) return null; } catch { return null; }
   return { type: match[1], bytes };
 }
 
@@ -209,7 +213,7 @@ export async function onRequestPost({ request, env }) {
   const presentation = ['feminine','masculine','unspecified'].includes(body.presentation) ? body.presentation : 'unspecified';
   const adultModel = ['feminine', 'masculine', 'androgynous', 'unspecified'].includes(body.adultModel) ? body.adultModel : 'unspecified';
   const adultStyle = ['photorealistic', 'cinematic', 'gothic'].includes(body.adultStyle) ? body.adultStyle : 'photorealistic';
-  const novaAura = NOVA_AURAS[body.novaAura] ? body.novaAura : 'violet';
+  const novaAura = Object.hasOwn(NOVA_AURAS, body.novaAura) ? body.novaAura : 'violet';
   const fullBodyRequested = /(?:повн(?:ий|а|е|ого)\s+зріст|(?:у|в|на)\s+повн(?:ий|ому|ім)\s+зріст|на\s+весь\s+зріст|від\s+голови\s+до\s+(?:ніг|п.?ят)|full[ -]?body|head[ -]?to[ -]?toe|entire\s+(?:body|figure))/iu.test(prompt);
   const novaFocus = fullBodyRequested ? 'fullbody' : Object.hasOwn(NOVA_FOCUS, body.novaFocus) ? body.novaFocus : 'auto';
   const brief = prepareImageBrief(prompt, { allowTitle: !adultMode, hasReference: Boolean(reference), selectedRatio: body.aspectRatio });
