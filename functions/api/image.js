@@ -167,7 +167,9 @@ function imageDataUrl(result) {
 async function outputDataUrl(result) {
   const direct = imageDataUrl(result); if (direct) return direct;
   const payload = result?.image ?? result;
-  const bytes = payload instanceof ReadableStream ? await new Response(payload).arrayBuffer() : payload;
+  const bytes = payload instanceof Response || payload instanceof Blob
+    ? await payload.arrayBuffer()
+    : payload instanceof ReadableStream ? await new Response(payload).arrayBuffer() : payload;
   if (!(bytes instanceof ArrayBuffer) && !ArrayBuffer.isView(bytes)) throw new Error('Unsupported image output');
   const data = bytes instanceof ArrayBuffer ? new Uint8Array(bytes) : new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   if (!data.length) throw new Error('Empty image output');
