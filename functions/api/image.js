@@ -167,6 +167,15 @@ function imageDataUrl(result) {
 async function outputDataUrl(result) {
   const direct = imageDataUrl(result); if (direct) return direct;
   const payload = result?.image ?? result;
+  // Some provider adapters return a JSON Response instead of raw image bytes.
+  if (payload instanceof Response) {
+    if (!payload.ok) throw new Error('Image provider HTTP error');
+    if (/application\/(?:[\w.+-]*\+)?json\b/i.test(payload.headers.get('content-type') || '')) {
+      const decoded = imageDataUrl(await payload.json());
+      if (!decoded) throw new Error('Unsupported JSON image output');
+      return decoded;
+    }
+  }
   const bytes = payload instanceof Response || payload instanceof Blob
     ? await payload.arrayBuffer()
     : payload instanceof ReadableStream ? await new Response(payload).arrayBuffer() : payload;
