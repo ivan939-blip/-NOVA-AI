@@ -315,8 +315,12 @@ export async function onRequestPost({ request, env }) {
     else if(/invalid|schema|validation|parameter|input|seed/i.test(detail)){code='IMAGE_MODEL_INPUT_REJECTED';message='Workers AI відхилив параметри генерації.';}
     else if(reference){code='IMAGE_REFERENCE_GENERATION_FAILED';message='Не вдалося обробити фото-референс у Workers AI.';}
     console.error('NOVA image diagnostic',code,providerCode||'unknown');
+    // Distinguish retryable capacity/quota errors from invalid input and upstream failures.
+    const status = ['IMAGE_DAILY_QUOTA','IMAGE_CAPACITY'].includes(code) ? 429
+      : ['ADULT_CONTENT_RESTRICTED','IMAGE_CONTENT_REJECTED','IMAGE_PAID_MODEL','IMAGE_ACCOUNT_ACCESS'].includes(code) ? 403
+      : code === 'IMAGE_MODEL_INPUT_REJECTED' ? 400 : 502;
     return json({error:message,code,...(providerCode?{providerCode}:{})
-    }, 502);
+    }, status);
   }
 }
 
