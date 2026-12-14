@@ -214,7 +214,7 @@ export async function onRequestPost({ request, env }) {
   if (!prompt) return json({ error: 'Напиши опис зображення.', code: 'PROMPT_REQUIRED' }, 400);
   if (prompt.length > MAX_PROMPT_CHARS) return json({ error: 'Опис має бути не довшим за 1800 символів.', code: 'PROMPT_TOO_LONG' }, 400);
   let reference;
-  try { reference = body.referenceImage === undefined ? null : decodeReference(body.referenceImage); } catch { return json({ error:'Референс-зображення завелике. Обери фото до 5 МБ — NOVA стисне його автоматично.', code:'REFERENCE_TOO_LARGE' },413); }
+  try { reference = body.referenceImage === undefined ? null : decodeReference(body.referenceImage); } catch { return json({ error:'Стиснений референс перевищує серверний ліміт 1 МБ. Обери менше фото або зменш його роздільну здатність.', code:'REFERENCE_TOO_LARGE' },413); }
   if (body.referenceImage !== undefined && !reference) return json({ error:'Референсом може бути лише JPEG, PNG або WebP.', code:'INVALID_REFERENCE_IMAGE' },400);
   const adultMode = body.adultMode === true;
   const requestedAdultContent = requestsAdultContent(prompt);
