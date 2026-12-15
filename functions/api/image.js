@@ -169,7 +169,11 @@ async function outputDataUrl(result) {
   const payload = result?.image ?? result;
   // Some provider adapters return a JSON Response instead of raw image bytes.
   if (payload instanceof Response) {
-    if (!payload.ok) throw new Error('Image provider HTTP error');
+    if (!payload.ok) {
+      const error = new Error(payload.status === 429 ? 'rate limit' : 'Image provider HTTP error');
+      error.httpStatus = payload.status;
+      throw error;
+    }
     if (/application\/(?:[\w.+-]*\+)?json\b/i.test(payload.headers.get('content-type') || '')) {
       const decoded = imageDataUrl(await payload.json());
       if (!decoded) throw new Error('Unsupported JSON image output');
